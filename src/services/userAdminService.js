@@ -8,7 +8,7 @@ const ACTIVE_SESSION = `status = 'active' AND payment_status = 'paid' AND end_ti
 export async function listUsersWithVehicles() {
   const [users, vehicles] = await Promise.all([
     db.query(
-      `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.status, u.email_verified_at, u.created_at,
+      `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.status, u.account_type, u.expires_at, u.email_verified_at, u.created_at,
               EXISTS (SELECT 1 FROM parking_sessions s WHERE s.user_id = u.id AND s.${ACTIVE_SESSION}) AS has_active_session
          FROM users u
         ORDER BY u.created_at DESC, u.id DESC`,
@@ -26,7 +26,7 @@ export async function listUsersWithVehicles() {
 }
 
 export async function findUser(id) {
-  const [user] = await db.query('SELECT id, role, status FROM users WHERE id = :id LIMIT 1', {
+  const [user] = await db.query('SELECT id, role, status, email, identity_document FROM users WHERE id = :id LIMIT 1', {
     replacements: { id }, type: QueryTypes.SELECT
   });
   return user || null;
@@ -40,19 +40,12 @@ export async function countActiveAdmins() {
   return Number(row.total) || 0;
 }
 
-export async function emailTaken(email, exceptId) {
-  const [row] = await db.query('SELECT id FROM users WHERE email = :email AND id <> :exceptId LIMIT 1', {
-    replacements: { email, exceptId }, type: QueryTypes.SELECT
-  });
-  return Boolean(row);
-}
-
-export async function updateUser(id, data, passwordHash) {
-  const sets = ['full_name = :fullName', 'email = :email', 'phone = :phone', 'role = :role', 'status = :status'];
-  if (passwordHash) sets.push('password = :passwordHash', 'failed_attempts = 0', 'lockout_until = NULL');
-  await db.query(`UPDATE users SET ${sets.join(', ')} WHERE id = :id`, {
-    replacements: { ...data, passwordHash, id }
-  });
+// Solo datos básicos (migración 008): la contraseña y el correo no se tocan desde aquí
+export async function updateUser(id, data) {
+  await db.query(
+    'UPDATE users SET full_name = :fullName, phone = :phone, role = :role, status = :status WHERE id = :id',
+    { replacements: { ...data, id } }
+  );
 }
 
 export async function setUserStatus(id, status) {

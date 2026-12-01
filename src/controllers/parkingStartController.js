@@ -67,6 +67,7 @@ export async function renderStartParking(req, res) {
       freeSpaces,
       selectedZoneCode: selectedZone ? selectedZone.code : null,
       selectedSpaceId,
+      selectedHours: [1, 2, 3, 4, 24].includes(Number(req.query.hours)) ? Number(req.query.hours) : 1,
       spaceNotice,
       errorMessage: null
     });

@@ -1,5 +1,7 @@
-// HU-016 · Manage users (admin): página y API JSON que usa public/js/HU-016.js
-import bcrypt from 'bcryptjs';
+// HU-016 · Manage users: página y API JSON que usa public/js/HU-016.js
+// Migración 008: el admin (super admin) edita solo datos básicos; el supervisor ve la lista y
+// activa o suspende conductores y empleados.
+import { can, canChangeStatusOf } from '../utils/roles.js';
 import {
   validateUserUpdate, validateVehicleInput, checkAdminSafety,
   ROLE_TO_UI, STATUS_TO_UI, STATUS_FROM_UI
@@ -14,11 +16,17 @@ const asId = (value) => {
 
 // GET /admin/users
 export const renderManageUsers = (req, res) => {
+  const role = req.session.user.role;
   res.render('HU-016', {
     title: 'Manage users | SIGMUI',
     activeMenu: 'users',
     pageTitle: 'Manage users',
-    pageSubtitle: 'Roles and access of the system users'
+    pageSubtitle: 'Roles and access of the system users',
+    userPermissions: {
+      edit: can(role, 'users.edit'),
+      delete: can(role, 'users.delete'),
+      status: can(role, 'users.status')
+    }
   });
 };
 
@@ -43,14 +51,18 @@ export const listUsers = async (req, res) => {
       byOwner.get(v.user_id).push(item);
     });
 
+    const actorRole = req.session.user.role;
     res.json({
       users: users.map((u) => ({
         id: u.id,
         name: u.full_name,
-        email: u.email,
+        email: u.email || '',
         phone: u.phone || '',
         role: ROLE_TO_UI[u.role],
         status: STATUS_TO_UI[u.status],
+        temporary: u.account_type === 'temporary',
+        expiresAt: u.expires_at ? new Date(u.expires_at).toLocaleString('en-US', { month: 'short', day: '2-digit', hour: 'numeric', minute: '2-digit' }) : null,
+        canChangeStatus: canChangeStatusOf(actorRole, u.role),
         verified: Boolean(u.email_verified_at),
         joined: new Date(u.created_at).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
         isSelf: u.id === req.session.user.id,
@@ -67,22 +79,21 @@ export const listUsers = async (req, res) => {
 // PUT /api/admin/users/:id
 export const saveUser = async (req, res) => {
   const id = asId(req.params.id);
-  const { value, error } = validateUserUpdate(req.body);
   if (!id) return res.status(404).json({ error: 'User not found.' });
-  if (error) return res.status(400).json({ error });
 
   try {
     const target = await svc.findUser(id);
     if (!target) return res.status(404).json({ error: 'User not found.' });
+    // Solo datos básicos: si intentan cambiar contraseña, correo o documento se rechaza con 403
+    const { value, error } = validateUserUpdate(req.body, { email: target.email, identityDocument: target.identity_document });
+    if (error) return res.status(error.startsWith('Administrators can only') ? 403 : 400).json({ error });
 
     const safety = checkAdminSafety({
       actorId: req.session.user.id, target, next: value, activeAdmins: await svc.countActiveAdmins()
     });
     if (safety) return res.status(409).json({ error: safety });
-    if (await svc.emailTaken(value.email, id)) return res.status(409).json({ error: 'A user with this email already exists.' });
 
-    const passwordHash = value.password ? await bcrypt.hash(value.password, 10) : null;
-    await svc.updateUser(id, value, passwordHash);
+    await svc.updateUser(id, value);
     if (id === req.session.user.id) req.session.user.name = value.fullName; // el sidebar muestra el nombre nuevo
 
     res.json({ message: 'User updated successfully.' });
@@ -102,6 +113,10 @@ export const changeUserStatus = async (req, res) => {
   try {
     const target = await svc.findUser(id);
     if (!target) return res.status(404).json({ error: 'User not found.' });
+    // El supervisor no puede activar ni suspender a otro supervisor ni al admin
+    if (!canChangeStatusOf(req.session.user.role, target.role)) {
+      return res.status(403).json({ error: 'You do not have permission to change this user.' });
+    }
     const safety = checkAdminSafety({
       actorId: req.session.user.id, target, next: { role: target.role, status }, activeAdmins: await svc.countActiveAdmins()
     });

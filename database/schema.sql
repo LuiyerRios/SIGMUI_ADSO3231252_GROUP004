@@ -12,36 +12,47 @@ CREATE DATABASE sigmui_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE sigmui_db;
 
 -- HU-001 (login) / HU-002 (registro) / HU-009 / HU-012
+-- Migración 008: roles driver / employee / supervisor / admin, usuarios temporales
+-- (sin correo, se desactivan solos) y verificación por correo, SMS o WhatsApp.
+-- El correo es ÚNICO: dos cuentas nunca comparten correo (NULL solo en temporales).
 CREATE TABLE users (
   id INT NOT NULL AUTO_INCREMENT,
   full_name VARCHAR(100) NOT NULL,
   identity_document VARCHAR(20) NULL,
-  email VARCHAR(255) NOT NULL,
+  email VARCHAR(255) NULL,
   phone VARCHAR(20) NULL,
   primary_address VARCHAR(255) NULL,
   password VARCHAR(255) NOT NULL,
-  role ENUM('driver', 'agent', 'admin') NOT NULL DEFAULT 'driver',
+  role ENUM('driver', 'employee', 'supervisor', 'admin') NOT NULL DEFAULT 'driver',
+  account_type ENUM('regular', 'temporary') NOT NULL DEFAULT 'regular',
+  expires_at DATETIME NULL,
   status ENUM('active', 'suspended') NOT NULL DEFAULT 'active',
   preferred_language VARCHAR(10) NOT NULL DEFAULT 'en',
   preferred_theme VARCHAR(10) NOT NULL DEFAULT 'light',
   notify_account_activity BOOLEAN NOT NULL DEFAULT TRUE,
   notify_system_events BOOLEAN NOT NULL DEFAULT TRUE,
   email_verified_at DATETIME NULL,
+  verification_channel ENUM('email', 'sms', 'whatsapp') NULL,
+  created_by INT NULL,
   failed_attempts INT NOT NULL DEFAULT 0,
   lockout_until DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY email (email),
-  UNIQUE KEY uq_users_identity_document (identity_document)
+  UNIQUE KEY uq_users_identity_document (identity_document),
+  CONSTRAINT fk_users_created_by FOREIGN KEY (created_by) REFERENCES users (id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- HU-009 / HU-012
+-- HU-009 / HU-012 (migración 008: canal elegido y código de 6 dígitos con intentos)
 CREATE TABLE user_tokens (
   id INT NOT NULL AUTO_INCREMENT,
   user_id INT NOT NULL,
   type ENUM('password_reset', 'email_verification') NOT NULL,
+  channel ENUM('email', 'sms', 'whatsapp') NULL,
   token_hash CHAR(64) NOT NULL,
+  code_hash CHAR(64) NULL,
+  attempts INT NOT NULL DEFAULT 0,
   expires_at DATETIME NOT NULL,
   used_at DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -160,7 +171,7 @@ CREATE TABLE fines (
   fine_number VARCHAR(20) NOT NULL,
   session_id INT NULL,
   plate VARCHAR(20) NOT NULL,
-  agent_id INT NULL,
+  agent_id INT NULL, -- empleado que emitió la multa (antes 'agente de tránsito')
   location VARCHAR(150) NOT NULL,
   comments VARCHAR(300) NULL,
   amount INT NOT NULL,

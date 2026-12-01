@@ -89,6 +89,11 @@ document.getElementById("registro-form").addEventListener("submit", async functi
 
         if (response.ok) {
             showMessage(result.message, "green");
+            // Migración 008: directo a verificar la cuenta (correo, SMS o WhatsApp)
+            if (result.redirect) {
+                window.location.href = result.redirect;
+                return;
+            }
             this.reset();
             updatePasswordRules();
         } else {

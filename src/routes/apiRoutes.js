@@ -1,7 +1,7 @@
 import express from 'express';
 import { QueryTypes } from 'sequelize';
 import db from '../config/db.js';
-import { requireRole } from '../middlewares/auth.js';
+import { requireRole, requirePermission } from '../middlewares/auth.js';
 import { listZones, saveZone, saveVehicleRate } from '../controllers/zoneAdminController.js';
 import { getAdminSpaces, getAdminStats, getConfig } from '../services/adminParkingService.js';
 import {
@@ -9,16 +9,24 @@ import {
 } from '../controllers/userAdminController.js';
 
 import { plateStatus, createFine } from '../controllers/agentController.js';
+import {
+  registerAccountByStaff, registerTemporaryByStaff, lookupTemporaryPlate
+} from '../controllers/staffRegistrationController.js';
+import { publicZones } from '../controllers/publicMapController.js';
 
 const router = express.Router();
-const adminOnly = requireRole('admin');   // Todas estas rutas son solo del admin
+
+// HU-000: mapa público (solo conteos de espacios libres por zona, sin datos personales)
+router.get('/public/zones', publicZones);
+const adminOnly = requireRole('admin');   // Exclusivo del admin (super admin)
+const allow = requirePermission;          // Permisos por rol (src/utils/roles.js)
 const VALID_STATUS = ['available', 'occupied'];
 
 // Sesión activa pagada sobre un espacio (o en cualquier espacio si spaceId es null)
 const ACTIVE_SESSION_WHERE = `status = 'active' AND payment_status = 'paid' AND end_time > NOW()`;
 
 // HU-010: espacios con su ocupación real + tarjetas de resumen
-router.get('/parking-spaces', adminOnly, async (req, res) => {
+router.get('/parking-spaces', allow('parking.view'), async (req, res) => {
   try {
     const [spaces, stats] = await Promise.all([getAdminSpaces(), getAdminStats()]);
     res.json({ spaces, stats });
@@ -29,7 +37,7 @@ router.get('/parking-spaces', adminOnly, async (req, res) => {
 });
 
 // HU-010: configuración actual del mapa
-router.get('/parking-config', adminOnly, async (req, res) => {
+router.get('/parking-config', allow('parking.view'), async (req, res) => {
   try {
     res.json(await getConfig());
   } catch (error) {
@@ -39,7 +47,7 @@ router.get('/parking-config', adminOnly, async (req, res) => {
 });
 
 // HU-010: cambiar el estado manual de un espacio
-router.put('/parking-spaces/:id', adminOnly, async (req, res) => {
+router.put('/parking-spaces/:id', allow('parking.status'), async (req, res) => {
   const { id } = req.params;
   const status = req.body?.status;
 
@@ -81,7 +89,7 @@ router.put('/parking-spaces/:id', adminOnly, async (req, res) => {
 });
 
 // HU-010: redimensionar el mapa (borra y vuelve a crear los espacios)
-router.post('/parking-config', adminOnly, async (req, res) => {
+router.post('/parking-config', allow('parking.configure'), async (req, res) => {
   const body = req.body ?? {};
   const spacesPerZone = Number.parseInt(body.spacesPerZone, 10);
   const rawZones = Array.isArray(body.zones) ? body.zones : String(body.zones || '').split(',');
@@ -132,10 +140,14 @@ router.post('/parking-config', adminOnly, async (req, res) => {
   }
 });
 
-// HU-006 / HU-007: agente de tránsito
-const agentOnly = requireRole('agent');
-router.get('/plates/:plate/status', agentOnly, plateStatus);
-router.post('/fines', agentOnly, createFine);
+// HU-006 / HU-007: empleado (antes agente de tránsito)
+router.get('/plates/:plate/status', allow('plates.verify'), plateStatus);
+router.post('/fines', allow('fines.issue'), createFine);
+
+// HU-020: registro presencial de usuarios y usuarios temporales
+router.post('/staff/users', allow('users.register'), registerAccountByStaff);
+router.post('/staff/temporary', allow('users.register'), registerTemporaryByStaff);
+router.get('/staff/temporary/:plate', allow('users.register'), lookupTemporaryPlate);
 
 // HU-016: gestión de usuarios y vehículos (admin)
 // HU-019 (#35): tarifas y reglas por zona (admin)
@@ -144,12 +156,12 @@ router.put('/admin/zones/:code', adminOnly, saveZone);
 // Migración 007: tarifa por tipo de vehículo (admin)
 router.put('/admin/vehicle-rates/:type', adminOnly, saveVehicleRate);
 
-router.get('/admin/users', adminOnly, listUsers);
-router.put('/admin/users/:id', adminOnly, saveUser);
-router.patch('/admin/users/:id/status', adminOnly, changeUserStatus);
-router.delete('/admin/users/:id', adminOnly, removeUser);
-router.post('/admin/vehicles', adminOnly, saveVehicle);
-router.put('/admin/vehicles/:id', adminOnly, saveVehicle);
-router.delete('/admin/vehicles/:id', adminOnly, removeVehicle);
+router.get('/admin/users', allow('users.view'), listUsers);
+router.put('/admin/users/:id', allow('users.edit'), saveUser);
+router.patch('/admin/users/:id/status', allow('users.status'), changeUserStatus);
+router.delete('/admin/users/:id', allow('users.delete'), removeUser);
+router.post('/admin/vehicles', allow('users.edit'), saveVehicle);
+router.put('/admin/vehicles/:id', allow('users.edit'), saveVehicle);
+router.delete('/admin/vehicles/:id', allow('users.edit'), removeVehicle);
 
 export default router;

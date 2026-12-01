@@ -8,7 +8,7 @@ header.topbar
         p= pageSubtitle
 
   .topbar-actions
-    - const isAdmin = currentUser && currentUser.role === 'admin'
+    - const isAdmin = currentUser && ['admin', 'supervisor'].includes(currentUser.role) // área de gestión
     - const messageHref = isAdmin ? '/admin/help-reports' : '/inbox'
     - const settingsHref = isAdmin ? '/admin/settings' : (currentUser && currentUser.role === 'driver' ? '/settings' : null)
     - const unread = Number(unreadCount) || 0

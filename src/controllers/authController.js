@@ -46,20 +46,21 @@ export const login = async (req, res) => {
       return fail('Your account is suspended. Please contact the administrator.', 403);
     }
 
-    // Verificación de email obligatorio antes de crear la sesión (HU-012)
+    // Cuenta sin verificar (HU-012 / migración 008): va directo a verificar por correo, SMS o WhatsApp
     if (!user.emailVerifiedAt) {
-      return fail('Please verify your email before signing in.', 403, {
-        showResend: true,
-        unverifiedEmail: user.email
-      });
+      await user.update({ failedAttempts: 0 });
+      req.session.pendingVerification = { userId: user.id };
+      return req.session.save(() => res.redirect('/verify-account'));
     }
 
     await user.update({ failedAttempts: 0, lockoutUntil: null });
 
+    // HU-000: parqueo elegido en el mapa del inicio (solo para conductores)
+    const afterLogin = user.role === 'driver' ? req.session.afterLogin : null;
     req.session.regenerate((err) => {
       if (err) return fail('Error connecting to the security server. Please try again later.', 503);
       req.session.user = { id: user.id, name: user.fullName, email: user.email, role: user.role };
-      req.session.save(() => res.redirect(HOME_BY_ROLE[user.role] || '/login'));
+      req.session.save(() => res.redirect(afterLogin || HOME_BY_ROLE[user.role] || '/login'));
     });
   } catch (error) {
     console.error('Login error:', error.message);

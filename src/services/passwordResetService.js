@@ -89,6 +89,13 @@ export async function resetPassword(rawToken, newPassword) {
       { usedAt: now },
       { where: { userId: token.userId, type: 'password_reset', usedAt: null }, transaction }
     );
+    // HU-020: abrir el enlace prueba que el correo / celular es del usuario, así que una cuenta
+    // creada por el personal queda verificada al crear su contraseña.
+    await db.query(
+      `UPDATE users SET email_verified_at = :now, verification_channel = COALESCE(verification_channel, :channel)
+        WHERE id = :id AND email_verified_at IS NULL`,
+      { replacements: { now, channel: token.channel || 'email', id: token.userId }, transaction }
+    );
   });
   return 'changed';
 }

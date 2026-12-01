@@ -1,0 +1,120 @@
+//- HU-020 · Registro presencial de usuarios (empleado, supervisor y admin) · migración 008
+//- Pestaña 1: cuenta normal (el usuario recibe un enlace para crear su contraseña)
+//- Pestaña 2: usuario temporal, SOLO en el parqueadero (placa + tipo + celular), con parqueo opcional
+extends layouts/app
+
+block content
+  #staffRegister(data-initial-tab=initialTab)
+    div(class="flex flex-col gap-6 max-w-[920px]")
+
+      //- Pestañas
+      div(class="flex items-center gap-2 flex-wrap", role="tablist", aria-label="Registration type")
+        button#tabAccount(type="button", role="tab", data-tab="account", class="chip active", aria-selected="true", aria-controls="panelAccount")
+          i(class="fas fa-user-plus mr-1.5")
+          | Registered account
+        button#tabTemporary(type="button", role="tab", data-tab="temporary", class="chip", aria-selected="false", aria-controls="panelTemporary")
+          i(class="fas fa-bolt mr-1.5")
+          | Quick temporary user
+
+      div#staffFeedback(role="status", aria-live="polite", hidden, class="rounded-xl border px-4 py-3 text-sm font-medium")
+
+      //- ===== Cuenta normal =====
+      section#panelAccount(role="tabpanel", aria-labelledby="tabAccount", class="card")
+        div(class="flex items-start gap-3 mb-5")
+          div(class="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0")
+            i.fas.fa-id-card
+          div
+            h2(class="text-base font-bold text-ink") Create an account for a driver
+            p(class="text-sm text-muted") The driver receives a link to create their own password. You never see or set it.
+
+        form#accountForm(class="grid gap-4 sm:grid-cols-2", novalidate)
+          label(class="flex flex-col gap-1.5 text-sm font-semibold text-ink")
+            | Full name
+            input.input(name="fullName", required, maxlength="100", autocomplete="off", placeholder="Ana María Gómez")
+          label(class="flex flex-col gap-1.5 text-sm font-semibold text-ink")
+            | Email
+            input.input(name="email", type="email", required, maxlength="255", autocomplete="off", placeholder="ana@example.com")
+            span(class="text-xs font-normal text-muted") Each email can only be used by one account.
+          label(class="flex flex-col gap-1.5 text-sm font-semibold text-ink")
+            | Mobile number
+            input.input(name="phone", type="tel", autocomplete="off", placeholder="300 123 4567")
+          div(class="grid grid-cols-2 gap-3")
+            label(class="flex flex-col gap-1.5 text-sm font-semibold text-ink")
+              | Vehicle type
+              select.select(name="vehicleType", data-plate-type)
+                each t in vehicleTypes
+                  option(value=t, selected=(t === 'Car'))= t
+            label(class="flex flex-col gap-1.5 text-sm font-semibold text-ink")
+              span(data-plate-label) Plate
+              input.input(name="plate", required, maxlength="12", autocomplete="off", placeholder="ABC123", data-plate-input)
+
+          fieldset(class="sm:col-span-2 flex flex-col gap-2")
+            legend(class="text-sm font-semibold text-ink mb-1") Send the activation link by
+            div(class="flex flex-wrap gap-2")
+              each opt in [{ v: 'email', label: 'Email', icon: 'fas fa-envelope' }, { v: 'whatsapp', label: 'WhatsApp', icon: 'fab fa-whatsapp' }, { v: 'sms', label: 'SMS', icon: 'fas fa-comment-sms' }]
+                label(class="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm cursor-pointer has-[:checked]:border-primary has-[:checked]:bg-primary/5")
+                  input(type="radio", name="channel", value=opt.v, checked=(opt.v === 'email'), class="accent-[var(--color-primary)]")
+                  i(class=opt.icon)
+                  span= opt.label
+
+          div(class="sm:col-span-2 flex justify-end gap-2")
+            button.btn.btn-secondary(type="reset") Clear
+            button.btn.btn-primary(type="submit")
+              i.fas.fa-user-plus
+              span Create account
+
+      //- ===== Usuario temporal =====
+      section#panelTemporary(role="tabpanel", aria-labelledby="tabTemporary", hidden, class="card")
+        div(class="flex items-start gap-3 mb-5")
+          div(class="w-10 h-10 rounded-xl bg-warning/15 text-warning flex items-center justify-center shrink-0")
+            i.fas.fa-bolt
+          div
+            h2(class="text-base font-bold text-ink") Driver in a hurry? Register a temporary user
+            p(class="text-sm text-muted") Only for drivers who are here at the parking lot. No email or password: plate, vehicle type and mobile number. The account turns off by itself when the parking ends (or after 24 hours).
+
+        form#temporaryForm(class="grid gap-4 sm:grid-cols-2", novalidate)
+          div(class="grid grid-cols-2 gap-3")
+            label(class="flex flex-col gap-1.5 text-sm font-semibold text-ink")
+              | Vehicle type
+              select.select(name="vehicleType", data-plate-type)
+                each t in vehicleTypes
+                  option(value=t, selected=(t === 'Car'))= t
+            label(class="flex flex-col gap-1.5 text-sm font-semibold text-ink")
+              span(data-plate-label) Plate
+              input.input(name="plate", required, maxlength="12", autocomplete="off", placeholder="ABC123", data-plate-input, id="tempPlate")
+          label(class="flex flex-col gap-1.5 text-sm font-semibold text-ink")
+            | Mobile number
+            input.input(name="phone", type="tel", required, autocomplete="off", placeholder="300 123 4567", id="tempPhone")
+            span#tempPlateHint(class="text-xs font-normal text-muted")
+
+          div(class="sm:col-span-2 rounded-xl bg-surface-soft border border-line p-4 flex flex-col gap-4")
+            label(class="flex items-center gap-2 text-sm font-semibold text-ink cursor-pointer")
+              input#startNow(type="checkbox", name="startNow", class="size-4 accent-[var(--color-primary)]", checked)
+              | Start the parking now (paid here at the parking lot)
+            div#startFields(class="grid gap-4 sm:grid-cols-3")
+              label(class="flex flex-col gap-1.5 text-sm font-semibold text-ink")
+                | Zone
+                select.select(name="zone")
+                  each z in zones
+                    - const shortClass = { general: 'General', motorcycle: 'Motorcycles', bicycle: 'Bicycles' }[z.vehicleClass] || 'General'
+                    option(value=z.code, disabled=(!z.isOpen || z.free === 0))= `Zone ${z.code} · ${shortClass} · ${z.isOpen ? `${z.free} free` : 'closed'}`
+              label(class="flex flex-col gap-1.5 text-sm font-semibold text-ink")
+                | Time
+                select.select(name="hours")
+                  each h in durations
+                    option(value=h)= h === 24 ? '1 day' : `${h} h`
+              label(class="flex flex-col gap-1.5 text-sm font-semibold text-ink")
+                | Send receipt by
+                select.select(name="notify")
+                  option(value="whatsapp") WhatsApp
+                  option(value="sms") SMS
+                  option(value="none") Don't send
+
+          div(class="sm:col-span-2 flex justify-end gap-2")
+            button.btn.btn-secondary(type="reset") Clear
+            button.btn.btn-primary(type="submit")
+              i.fas.fa-bolt
+              span Register temporary user
+
+block scripts
+  script(src="/js/HU-020.js")

@@ -1,8 +1,15 @@
 # Dependencias de Node
 node_modules/
 
-# Variables de entorno
+# Variables de entorno (claves de BD, Resend y Twilio): nunca se suben
 .env
+.env.*
+!.env.example
+
+# Backups de la base de datos
+backup_*.sql
+dumps/
+*.dump
 
 # Logs
 logs/

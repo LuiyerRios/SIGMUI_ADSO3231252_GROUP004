@@ -1,11 +1,11 @@
-// HU-006 / HU-007 · Agente de tránsito: verificar placa y emitir multa digital
+// HU-006 / HU-007 · Empleado (antes agente de tránsito): verificar placa y emitir multa digital
 import { validatePlateInput, validateFineInput, FINE_AMOUNT } from '../utils/agentRules.js';
 import { formatCOP } from '../utils/paymentFormat.js';
 import { getPlateStatus, issueFine } from '../services/agentService.js';
 
 const SERVER_ERROR = 'The plate could not be verified right now. Check your connection and try again.';
 
-// GET /agent/verify  (HU-006)
+// GET /employee/verify  (HU-006)
 export const renderVerify = (req, res) => {
   res.render('HU-006', {
     title: 'Verify plate | SIGMUI',
@@ -28,7 +28,7 @@ export const plateStatus = async (req, res) => {
   }
 };
 
-// GET /agent/fines/new?plate=ABC123  (HU-007)
+// GET /employee/fines/new?plate=ABC123  (HU-007)
 export const renderNewFine = async (req, res) => {
   const locals = {
     title: 'Digital fine | SIGMUI',

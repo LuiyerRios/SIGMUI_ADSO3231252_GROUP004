@@ -3,8 +3,8 @@ import { body, validationResult } from 'express-validator';
 import { QueryTypes } from 'sequelize';
 import db from '../config/db.js';
 import User from '../models/User.js';
-import { sendVerificationEmail } from '../services/emailVerificationService.js';
 import { normalizePlate } from '../utils/paymentRules.js';
+import { normalizePhone } from '../utils/contactRules.js';
 import { normalizeVehicleType, isValidPlateForType } from '../utils/vehicleTypes.js';
 
 // HU-002 (#36): mensajes exactos de los criterios de aceptación
@@ -33,8 +33,9 @@ export const validateSignupRules = [
   body('phone')
     .optional({ values: 'falsy' })
     .trim()
-    .isLength({ max: 20 })
-    .withMessage('Phone must be 20 characters or less.'),
+    .custom((value) => Boolean(normalizePhone(value)))
+    .withMessage('Please enter a valid mobile number (for example 300 123 4567).')
+    .customSanitizer((value) => normalizePhone(value)),
   body('password')
     .isLength({ min: 8 })
     .withMessage('Password must have at least 8 characters.')
@@ -65,13 +66,16 @@ export const handleSignup = async (req, res) => {
   }
 
   try {
+    // El correo es único: la comparación ignora mayúsculas y espacios (migración 008)
     if (await User.findOne({ where: { email } })) {
       return res.status(409).json({ error: DUPLICATE_EMAIL });
     }
-    const [taken] = await db.query('SELECT id FROM vehicles WHERE plate = :plate LIMIT 1', {
-      replacements: { plate }, type: QueryTypes.SELECT
-    });
-    if (taken) return res.status(409).json({ error: DUPLICATE_PLATE });
+    // Si la placa era de un usuario temporal (registrado en el parqueadero), pasa a la cuenta nueva
+    const [taken] = await db.query(
+      `SELECT v.id, u.account_type FROM vehicles v LEFT JOIN users u ON u.id = v.user_id WHERE v.plate = :plate LIMIT 1`,
+      { replacements: { plate }, type: QueryTypes.SELECT }
+    );
+    if (taken && taken.account_type !== 'temporary') return res.status(409).json({ error: DUPLICATE_PLATE });
 
     const passwordHash = await bcrypt.hash(password, 10);
     // Usuario (rol driver) y vehículo en una sola transacción: o se guardan los dos o ninguno
@@ -83,24 +87,26 @@ export const handleSignup = async (req, res) => {
         password: passwordHash,
         role: 'driver'
       }, { transaction });
-      await db.query(
-        'INSERT INTO vehicles (user_id, plate, vehicle_type) VALUES (:userId, :plate, :vehicleType)',
-        { replacements: { userId: created.id, plate, vehicleType }, transaction }
-      );
+      if (taken) {
+        await db.query('UPDATE vehicles SET user_id = :userId, vehicle_type = :vehicleType WHERE id = :id', {
+          replacements: { userId: created.id, vehicleType, id: taken.id }, transaction
+        });
+      } else {
+        await db.query(
+          'INSERT INTO vehicles (user_id, plate, vehicle_type) VALUES (:userId, :plate, :vehicleType)',
+          { replacements: { userId: created.id, plate, vehicleType }, transaction }
+        );
+      }
       return created;
     });
 
-    // La cuenta queda creada aunque falle el correo; se puede reenviar al intentar iniciar sesión (HU-012)
-    try {
-      await sendVerificationEmail(user);
-    } catch (mailError) {
-      console.error('Signup verification email error:', mailError.message);
-      return res.status(201).json({
-        message: 'Registration successful, but there was a problem sending the confirmation email. Please try again later.'
-      });
-    }
-
-    return res.status(201).json({ message: 'Your account was created. Check your email to verify it, then sign in.' });
+    // Migración 008: el usuario pasa directo a verificar su cuenta y elige el canal
+    // (correo, SMS o WhatsApp). La sesión solo guarda la cuenta pendiente; no inicia sesión.
+    req.session.pendingVerification = { userId: user.id };
+    return req.session.save(() => res.status(201).json({
+      message: 'Your account was created. Now verify it.',
+      redirect: '/verify-account'
+    }));
   } catch (error) {
     if (error.name === 'SequelizeUniqueConstraintError') {
       // La placa o el correo se registraron al mismo tiempo desde otra cuenta
