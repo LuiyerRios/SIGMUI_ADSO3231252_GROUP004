@@ -131,14 +131,14 @@ block content
               div(class="w-7 h-7 rounded-full bg-primary text-white font-bold text-xs flex items-center justify-center shrink-0") 3
               div
                 h3(class="text-sm font-bold text-ink") How long will you stay?
-                p(class="text-xs text-muted") Up to 4 hours, or a full day
+                p(class="text-xs text-muted") 1 to 4, 12 or 24 hours
 
             div(id="durationSelectGroup", class="flex items-center gap-2 flex-wrap sm:pl-10")
               //- HU-000: ?hours= del mapa del inicio preselecciona el tiempo (24 = 1 día)
               - const pickedHours = Number(selectedHours) || 1
-              each h in [1, 2, 3, 4]
+              each h in [1, 2, 3, 4, 12]
                 button(type="button", class=`chip duration-chip${pickedHours === h ? ' active' : ''}`, data-rate-type="hour", data-quantity=h)= `${h} h`
-              button(type="button", class=`chip duration-chip${pickedHours === 24 ? ' active' : ''}`, data-rate-type="day", data-quantity="1") 1 day
+              button(type="button", class=`chip duration-chip${pickedHours === 24 ? ' active' : ''}`, data-rate-type="day", data-quantity="1") 24 h
 
       //- Columna derecha: resumen
       div(class="card col-span-12 lg:col-span-4", id="parkingSummaryPanel")

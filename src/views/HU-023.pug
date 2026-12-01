@@ -1,0 +1,57 @@
+//- HU-023 · Vehículos con el tiempo vencido (empleado). Migración 009.
+//- El espacio sigue ocupado hasta que el empleado confirma que el vehículo salió.
+//- A las 24 h 15 min del vencimiento el sistema pone la multa y pide retirar el vehículo.
+extends layouts/app
+
+block content
+  #overduePage(class="flex flex-col gap-5")
+    div(class="card p-4 flex items-start gap-3 text-sm text-muted")
+      i(class="fas fa-circle-info text-primary mt-0.5")
+      span When the paid time ends, the space stays occupied until you confirm the vehicle left. After 24 h 15 min the system issues the fine automatically and marks the vehicle for removal.
+
+    if errorMessage
+      div(role="alert", class="rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm font-medium text-danger")= errorMessage
+
+    div#overdueFeedback(role="status", aria-live="polite", hidden, class="rounded-xl border px-4 py-3 text-sm font-medium")
+
+    .card(class="p-0 overflow-hidden")
+      if sessions.length
+        .table-responsive
+          table.table
+            thead
+              tr
+                th PLATE
+                th SPACE
+                th PAID TIME ENDED
+                th EXPIRED FOR
+                th STATE
+                th FINE
+                th ACTIONS
+            tbody
+              each s in sessions
+                tr(data-row=s.id)
+                  td(data-label="Plate" class="font-semibold text-ink")= s.plate
+                  td(data-label="Space")= `${s.space} · Zone ${s.zone}`
+                  td(data-label="Ended" class="text-muted")= s.endedAt
+                  td(data-label="Expired for")= s.overdue
+                  td(data-label="State")
+                    if s.state === 'removal'
+                      span(class="pill pill-danger" style="background:#FEE2E2;color:#B91C1C") Remove vehicle
+                    else
+                      span(class="pill pill-warning") Time expired
+                  td(data-label="Fine")
+                    if s.fine
+                      span(class="text-xs font-semibold")= `${s.fine.number} · ${s.fine.amountText}`
+                    else
+                      a(href=`/employee/fines/new?plate=${s.plate}` class="text-primary text-xs font-semibold hover:underline") Issue fine
+                  td(data-label="")
+                    button.btn.btn-secondary(type="button", data-release=s.id, data-plate=s.plate, data-space=s.space class="whitespace-nowrap text-success")
+                      i(class="fas fa-check mr-1")
+                      | Vehicle left · Release
+      else
+        .empty-state
+          i.far.fa-circle-check
+          p No vehicles with expired time. Every occupied space is within its paid time.
+
+block scripts
+  script(src="/js/HU-023.js")

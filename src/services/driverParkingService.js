@@ -6,8 +6,9 @@ import { toHHMM, formatSchedule, occupancyLevel } from '../utils/zoneRules.js';
 
 /**
  * Consulta la regla de ocupación en SQL:
- * Un espacio está ocupado si status = 'occupied' O si existe una sesión de estacionamiento activa,
- * pagada y cuyo end_time > NOW().
+ * Un espacio está ocupado si status = 'occupied' O si tiene una sesión activa y pagada que
+ * un empleado todavía no ha liberado (migración 009): aunque el tiempo pagado se haya vencido,
+ * el vehículo sigue ahí hasta que el empleado confirma que salió.
  */
 export const SQL_OCCUPIED_EXISTS = `
   (ps.status = 'occupied' OR EXISTS (
@@ -15,7 +16,7 @@ export const SQL_OCCUPIED_EXISTS = `
     WHERE s.space_id = ps.id 
       AND s.status = 'active' 
       AND s.payment_status = 'paid' 
-      AND s.end_time > NOW()
+      AND s.released_at IS NULL
   ))
 `;
 

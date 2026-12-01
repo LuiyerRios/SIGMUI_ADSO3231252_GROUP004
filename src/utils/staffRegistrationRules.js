@@ -8,7 +8,7 @@ import { normalizePhone, CHANNELS } from './contactRules.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const TEMPORARY_TTL_HOURS = 24;
-export const STAFF_DURATIONS = [1, 2, 3, 4, 24]; // 24 = 1 día
+export const STAFF_DURATIONS = [1, 2, 3, 4, 12, 24]; // 24 = 1 día
 
 export const STAFF_MESSAGES = {
   duplicateEmail: 'This email is already linked to an account.',

@@ -139,6 +139,10 @@ CREATE TABLE parking_sessions (
   amount INT NOT NULL,
   start_time DATETIME NOT NULL,
   end_time DATETIME NOT NULL,
+  -- Migración 009: el espacio sigue ocupado hasta que un empleado confirma la salida
+  released_at DATETIME NULL,
+  released_by INT NULL,
+  removal_required_at DATETIME NULL, -- 24 h 15 min después del vencimiento: multa automática y retiro
   status ENUM('active', 'expired', 'cancelled') NOT NULL DEFAULT 'active',
   payment_status ENUM('pending', 'paid', 'failed') NOT NULL DEFAULT 'pending',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -146,7 +150,9 @@ CREATE TABLE parking_sessions (
   UNIQUE KEY uq_sessions_receipt (receipt_number),
   KEY idx_sessions_plate (plate),
   KEY idx_sessions_start (start_time),
+  KEY idx_sessions_unreleased (released_at, end_time),
   CONSTRAINT fk_sessions_user    FOREIGN KEY (user_id)    REFERENCES users (id)          ON DELETE SET NULL,
+  CONSTRAINT fk_sessions_released_by FOREIGN KEY (released_by) REFERENCES users (id)     ON DELETE SET NULL,
   CONSTRAINT fk_sessions_vehicle FOREIGN KEY (vehicle_id) REFERENCES vehicles (id)       ON DELETE SET NULL,
   CONSTRAINT fk_sessions_zone    FOREIGN KEY (zone)       REFERENCES zones (code),
   CONSTRAINT fk_sessions_space   FOREIGN KEY (space_id)   REFERENCES parking_spaces (id) ON DELETE SET NULL

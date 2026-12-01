@@ -8,7 +8,7 @@
   const START_MINUTES = 8 * 60; // la demo siempre arranca a las 8:00 AM
   const REMINDER_BEFORE = 10;   // aviso 10 minutos antes de terminar
   const RING_LENGTH = 565.5;    // 2 · π · 90
-  const RING_MAX_MINUTES = 120;
+  const RING_MAX_MINUTES = 24 * 60; // el anillo se llena con 24 h
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -100,7 +100,10 @@
 
   const estimate = (lot) => {
     if (!lot) return '–';
-    const total = hours === 24 ? lot.ratePerDay : lot.ratePerHour * hours;
+    // Igual que el servidor: 12 h = 75 % de 24 h; por horas nunca más que el día
+    const total = hours === 24 ? lot.ratePerDay
+      : hours === 12 && lot.ratePerDay ? Math.round(lot.ratePerDay * 0.75 / 100) * 100
+        : Math.min(lot.ratePerHour * hours, lot.ratePerDay || Infinity);
     return `${formatCop(total)} COP`;
   };
 
@@ -114,7 +117,7 @@
     if (signInLink) signInLink.href = `/login${query}`;
     $('[data-navigate-label]', panel).textContent = blocked
       ? (selected.isOpen ? 'No free spaces right now' : 'Closed right now')
-      : `Park here · ${hours === 24 ? '1 day' : `${hours} h`}`;
+      : `Park here · ${hours} h`;
     $('[data-zone-estimate]', panel).textContent = estimate(selected);
   };
 
@@ -263,10 +266,11 @@
 
   // ---------- Simulador de duración ----------
   const formatClock = (minutes) => {
+    const nextDay = minutes >= 24 * 60 ? 'Tomorrow ' : '';
     const h24 = Math.floor(minutes / 60) % 24;
     const m = minutes % 60;
     const h12 = h24 % 12 || 12;
-    return `${h12}:${String(m).padStart(2, '0')} ${h24 < 12 ? 'AM' : 'PM'}`;
+    return `${nextDay}${h12}:${String(m).padStart(2, '0')} ${h24 < 12 ? 'AM' : 'PM'}`;
   };
   const formatDuration = (minutes) => {
     const h = Math.floor(minutes / 60);
@@ -292,7 +296,11 @@
     $('[data-sim="reminder"]').textContent = formatClock(Math.max(START_MINUTES, end - REMINDER_BEFORE));
     $('[data-sim="end"]').textContent = formatClock(end);
     $('[data-sim="duration"]').textContent = formatDuration(minutes);
-    $('[data-sim="cost"]').textContent = `${formatCop(RATE_PER_HOUR)} × time = ${formatCop(RATE_PER_HOUR * minutes / 60)}`;
+    // Igual que el servidor: 24 h = 10 × la hora, 12 h = 75 % de 24 h, por horas nunca más que el día
+    const day = RATE_PER_HOUR * 10;
+    const hours = minutes / 60;
+    const cost = hours === 12 ? Math.round(day * 0.75 / 100) * 100 : Math.min(RATE_PER_HOUR * hours, day);
+    $('[data-sim="cost"]').textContent = `${formatCop(RATE_PER_HOUR)} / h · total ${formatCop(cost)}`;
     if (ring) ring.style.strokeDashoffset = String(RING_LENGTH * (1 - Math.min(minutes, RING_MAX_MINUTES) / RING_MAX_MINUTES));
   };
   durationButtons.forEach((btn) => btn.addEventListener('click', () => setDuration(Number(btn.dataset.minutes))));

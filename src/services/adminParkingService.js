@@ -29,7 +29,7 @@ export async function getAdminSpaces() {
       WHERE s2.space_id = ps.id
         AND s2.status = 'active'
         AND s2.payment_status = 'paid'
-        AND s2.end_time > NOW()
+        AND s2.released_at IS NULL -- migración 009: también el vehículo con tiempo vencido
       ORDER BY s2.end_time DESC
       LIMIT 1
     )

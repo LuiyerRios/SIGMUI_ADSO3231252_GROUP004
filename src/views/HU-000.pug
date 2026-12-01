@@ -19,7 +19,8 @@
     { time: '10:24 AM', color: 'bg-tp-navy', title: 'Leaves, receipt saved', text: 'She ends the session early and pays only for the minutes used. The receipt lands in her history.', mobile: 'She ends early and pays only for the minutes used. The receipt lands in her history.' }
   ]
 
-- const durations = [{ min: 15, label: '15 min' }, { min: 30, label: '30 min' }, { min: 60, label: '1 h' }, { min: 90, label: '1 h 30', mobile: '1h 30' }, { min: 120, label: '2 h' }]
+//- Los mismos tiempos de "Start parking": 1, 2, 3, 4, 12 y 24 horas
+- const durations = [1, 2, 3, 4, 12, 24].map((h) => ({ min: h * 60, label: `${h} h` }))
 
 - const oldWay = ['Driving around blocks looking for a space', 'Searching for coins or a meter that works', "Paying for time you didn't use", 'A fine because you lost track of time']
 - const techWay = [{ text: 'Drive straight to a free space' }, { text: 'Pay with one tap from your phone' }, { text: 'End early and pay only for minutes used', mobile: 'End early, pay only for minutes used' }, { text: 'Reminders and remote extensions' }]
@@ -157,8 +158,8 @@ html(lang="en")
             div(class="mt-4 lg:mt-5")
               div(class="text-xs font-semibold text-tp-soft") How long will you stay?
               div(id="durationChips" class="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Parking time")
-                each h in [1, 2, 3, 4, 24]
-                  button(type="button" data-hours=h role="radio" aria-checked=(h === 1 ? 'true' : 'false') class=`h-9 rounded-full border px-3 text-[13px] font-semibold transition-colors ${h === 1 ? 'border-tp-blue bg-tp-pale text-tp-blue' : 'border-tp-line bg-white text-tp-navy'}`)= h === 24 ? '1 day' : `${h} h`
+                each h in [1, 2, 3, 4, 12, 24]
+                  button(type="button" data-hours=h role="radio" aria-checked=(h === 1 ? 'true' : 'false') class=`h-9 rounded-full border px-3 text-[13px] font-semibold transition-colors ${h === 1 ? 'border-tp-blue bg-tp-pale text-tp-blue' : 'border-tp-line bg-white text-tp-navy'}`)= `${h} h`
               p(class="mt-2 text-sm text-tp-muted")
                 | Estimated: 
                 strong(data-zone-estimate class="text-tp-navy") –
@@ -241,7 +242,7 @@ html(lang="en")
                 span(data-sim="duration" class="mb-px mt-[3px] text-4xl font-extrabold leading-normal lg:mb-[3.5px] lg:mt-[4.5px] lg:text-[44px]") 1 h
                 span(class="text-xs text-tp-ice lg:text-[13px]")
                   span(class="hidden lg:inline")= 'Cost: '
-                  span(data-sim="cost")= `${rateLabel} × time`
+                  span(data-sim="cost")= `${rateLabel} / h · total ${rateLabel}`
 
       //- ===== Comparación =====
       section(id="compare" class="mx-auto w-full max-w-[1240px] scroll-mt-20 px-5 pt-16 lg:scroll-mt-0 lg:px-6 lg:pt-24")

@@ -13,6 +13,7 @@ import {
   registerAccountByStaff, registerTemporaryByStaff, lookupTemporaryPlate
 } from '../controllers/staffRegistrationController.js';
 import { publicZones } from '../controllers/publicMapController.js';
+import { releaseSpace } from '../controllers/overdueController.js';
 
 const router = express.Router();
 
@@ -22,8 +23,8 @@ const adminOnly = requireRole('admin');   // Exclusivo del admin (super admin)
 const allow = requirePermission;          // Permisos por rol (src/utils/roles.js)
 const VALID_STATUS = ['available', 'occupied'];
 
-// Sesión activa pagada sobre un espacio (o en cualquier espacio si spaceId es null)
-const ACTIVE_SESSION_WHERE = `status = 'active' AND payment_status = 'paid' AND end_time > NOW()`;
+// Sesión pagada que todavía ocupa un espacio: vigente o con el tiempo vencido sin liberar (migración 009)
+const ACTIVE_SESSION_WHERE = `status = 'active' AND payment_status = 'paid' AND released_at IS NULL`;
 
 // HU-010: espacios con su ocupación real + tarjetas de resumen
 router.get('/parking-spaces', allow('parking.view'), async (req, res) => {
@@ -56,14 +57,24 @@ router.put('/parking-spaces/:id', allow('parking.status'), async (req, res) => {
   }
 
   try {
-    // Un espacio con sesión pagada vigente no se puede marcar como libre
+    // HU-023: mientras las horas sigan pagadas nadie puede liberar el espacio.
+    // Si el tiempo pagado ya pasó, el supervisor o el admin lo pueden marcar como libre
+    // (la sesión vencida queda liberada a su nombre, igual que cuando lo hace el empleado).
     if (status === 'available') {
       const [active] = await db.query(
-        `SELECT id FROM parking_sessions WHERE space_id = :id AND ${ACTIVE_SESSION_WHERE} LIMIT 1`,
+        `SELECT id, end_time <= NOW() AS expired FROM parking_sessions
+          WHERE space_id = :id AND ${ACTIVE_SESSION_WHERE} ORDER BY end_time DESC LIMIT 1`,
         { replacements: { id }, type: QueryTypes.SELECT }
       );
+      if (active && !Number(active.expired)) {
+        return res.status(409).json({ error: 'This space is within its paid time. It can be released only after the paid time ends.' });
+      }
       if (active) {
-        return res.status(409).json({ error: 'This space has an active parking session.' });
+        await db.query(
+          `UPDATE parking_sessions SET released_at = NOW(), released_by = :userId, status = 'expired'
+            WHERE space_id = :id AND ${ACTIVE_SESSION_WHERE} AND end_time <= NOW()`,
+          { replacements: { id, userId: req.session.user.id } }
+        );
       }
     }
 
@@ -77,8 +88,11 @@ router.put('/parking-spaces/:id', allow('parking.status'), async (req, res) => {
       { replacements: { id, status, description: status === 'occupied' ? 'Vehicle parked' : 'Space available' } }
     );
 
+    // affectedRows es 0 también cuando el espacio ya tenía ese estado (por ejemplo, la ocupación
+    // venía de una sesión vencida que se acaba de liberar): solo es error si el espacio no existe
     if (affected && affected.affectedRows === 0) {
-      return res.status(404).json({ error: 'Invalid space or status.' });
+      const [exists] = await db.query('SELECT id FROM parking_spaces WHERE id = :id', { replacements: { id }, type: QueryTypes.SELECT });
+      if (!exists) return res.status(404).json({ error: 'Invalid space or status.' });
     }
 
     res.json({ message: `Space ${id} updated successfully.` });
@@ -109,7 +123,7 @@ router.post('/parking-config', allow('parking.configure'), async (req, res) => {
     );
     if (Number(active.total) > 0) {
       await t.rollback();
-      return res.status(409).json({ error: 'You cannot resize the map while there are active parking sessions.' });
+      return res.status(409).json({ error: 'You cannot resize the map while there are parked vehicles (including vehicles with expired time).' });
     }
 
     // zones_list se guarda como texto separado por comas: 'A,B,C,D'
@@ -143,6 +157,8 @@ router.post('/parking-config', allow('parking.configure'), async (req, res) => {
 // HU-006 / HU-007: empleado (antes agente de tránsito)
 router.get('/plates/:plate/status', allow('plates.verify'), plateStatus);
 router.post('/fines', allow('fines.issue'), createFine);
+// HU-023: solo el empleado libera el espacio cuando el vehículo sale
+router.post('/employee/sessions/:id/release', allow('spaces.release'), releaseSpace);
 
 // HU-020: registro presencial de usuarios y usuarios temporales
 router.post('/staff/users', allow('users.register'), registerAccountByStaff);

@@ -106,6 +106,10 @@ html(lang="en")
 
                 button(type="submit", class="w-full bg-[#2565AE] hover:opacity-90 text-white font-semibold py-3 rounded-full shadow-md cursor-pointer") Send verification
 
+            //- Limpieza automática: la cuenta sin verificar se borra a las 24 h
+            p(class="text-center text-xs text-slate-500")
+              i(class="fa-regular fa-clock mr-1")
+              | If you do not verify your account within 24 hours, your registration is deleted and you can sign up again.
             a(href="/login", class="text-center text-sm text-slate-500 hover:underline") Back to sign in
 
     footer(class="pb-6 text-center text-white font-medium text-lg drop-shadow-md")
