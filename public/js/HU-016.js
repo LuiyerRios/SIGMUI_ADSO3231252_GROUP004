@@ -5,6 +5,9 @@
   if (!root) return;
 
   let users = [];
+  // Migración 008: qué puede hacer el rol en sesión (el servidor lo vuelve a validar)
+  const canEdit = root.dataset.canEdit === 'true';
+  const canDelete = root.dataset.canDelete === 'true';
   const $ = (selector) => document.querySelector(selector);
   const tableBody = $('#usersTableBody');
   const editOverlay = $('#editOverlay');
@@ -26,8 +29,8 @@
   const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase();
   const getUser = (id) => users.find(user => user.id === Number(id));
   const getVehicle = (user, id) => (user ? user.vehicles.find(v => v.id === Number(id)) : null);
-  const roleLabel = (role) => role === 'Admin' ? 'Administrator' : role === 'Traffic Agent' ? 'Agent' : 'Client';
-  const rolePill = (role) => role === 'Admin' ? 'pill-accent' : role === 'Traffic Agent' ? 'pill-info' : 'pill-muted';
+  const roleLabel = (role) => ({ Admin: 'Super admin', Supervisor: 'Supervisor', Employee: 'Employee' }[role] || 'Client');
+  const rolePill = (role) => ({ Admin: 'pill-accent', Supervisor: 'pill-warning', Employee: 'pill-info' }[role] || 'pill-muted');
   const avatarColor = (id) => ['bg-primary', 'bg-accent', 'bg-tech', 'bg-success', 'bg-warning'][id % 5];
 
   function showToast(message, isError = false) {
@@ -68,7 +71,8 @@
     const filtered = users.filter(user => {
       const vehicleText = user.vehicles.map(vehicle => vehicle.plate).join(' ').toLowerCase();
       const matchesQuery = !query || [user.name, user.email, roleLabel(user.role), vehicleText].join(' ').toLowerCase().includes(query);
-      const matchesRole = roleFilter === 'all' || user.role === roleFilter;
+      const matchesRole = roleFilter === 'all'
+        || (roleFilter === 'Temporary' ? user.temporary : user.role === roleFilter && !(roleFilter === 'Client' && user.temporary));
       const matchesStatus = statusFilter === 'all' || user.status === statusFilter;
       return matchesQuery && matchesRole && matchesStatus;
     });
@@ -80,15 +84,15 @@
           <span class="font-semibold text-ink truncate max-w-[160px]">${escapeHtml(user.name)}</span>
           ${user.isSelf ? '<span class="pill pill-accent">You</span>' : ''}
         </div></td>
-        <td data-label="Email" class="text-muted">${escapeHtml(user.email)}</td>
-        <td data-label="Role"><span class="pill ${rolePill(user.role)}">${escapeHtml(roleLabel(user.role))}</span></td>
+        <td data-label="Email" class="text-muted">${user.email ? escapeHtml(user.email) : `<span title="Temporary user">${escapeHtml(user.phone || '—')}</span>`}</td>
+        <td data-label="Role"><span class="pill ${rolePill(user.role)}">${escapeHtml(roleLabel(user.role))}</span>${user.temporary ? ` <span class="pill pill-warning" title="${user.expiresAt ? `Expires ${escapeHtml(user.expiresAt)}` : 'Temporary user'}">Temporary</span>` : ''}</td>
         <td data-label="Verified"><span class="text-xs font-semibold ${user.verified ? 'text-success' : 'text-warning'}">${user.verified ? 'Yes' : 'No'}</span></td>
         <td data-label="Status"><span class="inline-flex items-center gap-1.5 text-xs font-semibold ${user.status === 'Active' ? 'text-success' : 'text-danger'}"><i class="w-2 h-2 rounded-full ${user.status === 'Active' ? 'bg-success' : 'bg-danger'}"></i>${user.status === 'Active' ? 'Active' : 'Inactive'}</span></td>
         <td data-label="Joined" class="text-muted">${escapeHtml(user.joined)}</td>
         <td data-label=""><div class="flex items-center gap-2">
-          <button class="btn btn-ghost" type="button" data-action="edit" data-id="${user.id}" aria-label="Edit ${escapeHtml(user.name)}" title="Edit user"><i class="fas fa-pen"></i></button>
-          <button class="btn btn-ghost text-danger" type="button" data-action="delete" data-id="${user.id}" aria-label="Delete ${escapeHtml(user.name)}" title="${user.isSelf ? 'You cannot delete your own account' : 'Delete user'}" ${user.isSelf ? 'disabled' : ''}><i class="fas fa-trash"></i></button>
-          <button class="btn ${user.status === 'Active' ? 'btn-secondary text-danger' : 'btn-secondary text-success'} whitespace-nowrap" type="button" data-action="toggle-status" data-id="${user.id}" ${user.isSelf ? 'disabled title="You cannot change your own account."' : ''}>${user.status === 'Active' ? 'Deactivate' : 'Reactivate'}</button>
+          ${canEdit ? `<button class="btn btn-ghost" type="button" data-action="edit" data-id="${user.id}" aria-label="Edit ${escapeHtml(user.name)}" title="Edit user"><i class="fas fa-pen"></i></button>` : ''}
+          ${canDelete ? `<button class="btn btn-ghost text-danger" type="button" data-action="delete" data-id="${user.id}" aria-label="Delete ${escapeHtml(user.name)}" title="${user.isSelf ? 'You cannot delete your own account' : 'Delete user'}" ${user.isSelf ? 'disabled' : ''}><i class="fas fa-trash"></i></button>` : ''}
+          <button class="btn ${user.status === 'Active' ? 'btn-secondary text-danger' : 'btn-secondary text-success'} whitespace-nowrap" type="button" data-action="toggle-status" data-id="${user.id}" ${user.isSelf ? 'disabled title="You cannot change your own account."' : !user.canChangeStatus ? 'disabled title="You do not have permission to change this user."' : ''}>${user.status === 'Active' ? 'Deactivate' : 'Reactivate'}</button>
         </div></td>
       </tr>
     `).join('');
@@ -102,11 +106,10 @@
     if (!user) return;
     activeUserId = user.id;
     $('#editName').value = user.name;
-    $('#editEmail').value = user.email;
+    $('#editEmail').value = user.email || 'No email (temporary user)';
     $('#editPhone').value = user.phone || '';
     $('#editRole').value = user.role;
     $('#editStatus').value = user.status;
-    $('#editPassword').value = '';
     // El admin en sesión no puede quitarse el rol ni suspenderse
     $('#editRole').disabled = user.isSelf;
     $('#editStatus').disabled = user.isSelf;
@@ -266,11 +269,9 @@
     askConfirm('Save changes?', `Are you sure you want to update ${user.name}?`, () => withBusy(submit, async () => {
       const data = await api('PUT', `/api/admin/users/${user.id}`, {
         name: $('#editName').value,
-        email: $('#editEmail').value,
         phone: $('#editPhone').value,
         role: $('#editRole').value,
-        status: $('#editStatus').value,
-        password: $('#editPassword').value
+        status: $('#editStatus').value
       });
       closeEdit();
       await loadUsers();

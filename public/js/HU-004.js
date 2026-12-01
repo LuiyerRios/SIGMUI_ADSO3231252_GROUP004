@@ -58,8 +58,9 @@ document.addEventListener('DOMContentLoaded', () => {
       : 'Car',
     spaceId: spaceSelect ? spaceSelect.value : '',
     useOtherPlate: !(startBtn && startBtn.dataset.firstPlate),
-    rateType: 'hour',
-    quantity: 1,
+    // HU-000: el tiempo elegido en el mapa del inicio llega como chip activo
+    rateType: (durationGroup && durationGroup.querySelector('.duration-chip.active')?.dataset.rateType) || 'hour',
+    quantity: Number(durationGroup && durationGroup.querySelector('.duration-chip.active')?.dataset.quantity) || 1,
     paid: false
   };
 

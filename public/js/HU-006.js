@@ -66,7 +66,7 @@ document.addEventListener('DOMContentLoaded', () => {
         result.appendChild(note);
       } else {
         const link = document.createElement('a');
-        link.href = `/agent/fines/new?plate=${encodeURIComponent(data.plate)}`;
+        link.href = `/employee/fines/new?plate=${encodeURIComponent(data.plate)}`;
         link.className = 'btn-check';
         link.style.display = 'block';
         link.style.textAlign = 'center';

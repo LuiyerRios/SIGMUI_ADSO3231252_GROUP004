@@ -6,9 +6,22 @@
 -
   const roleTitles = {
     driver: 'Driver',
-    agent: 'Traffic agent',
-    admin: 'Administrator'
+    employee: 'Employee',
+    supervisor: 'Supervisor',
+    admin: 'Super admin'
   }
+
+  // Migración 008: el menú de gestión se arma con los permisos de cada rol (src/utils/roles.js)
+  const managementMenu = [
+    { key: 'zones', label: 'Parking zones', icon: 'fa-table-cells-large', href: '/admin', perm: 'parking.view' },
+    { key: 'zone_rates', label: 'Zone rates', icon: 'fa-tags', href: '/admin/zones', perm: 'zones.rates' },
+    { key: 'dashboard', label: 'Dashboard', icon: 'fa-chart-line', href: '/admin/dashboard', perm: 'dashboard.view' },
+    { key: 'users', label: 'Manage users', icon: 'fa-users', href: '/admin/users', perm: 'users.view' },
+    { key: 'register_users', label: 'Register users', icon: 'fa-user-plus', href: '/staff/register', perm: 'users.register' },
+    { key: 'payments', label: 'Payment history', icon: 'fa-receipt', href: '/admin/payments', perm: 'payments.view' },
+    { key: 'help_reports', label: 'Help reports', icon: 'fa-headset', href: '/admin/help-reports', perm: 'help.reply' },
+    { key: 'settings', label: 'Settings', icon: 'fa-gear', href: '/admin/settings', perm: 'account.settings' }
+  ].filter((item) => can(item.perm))
 
   const menuConfig = {
     driver: [
@@ -20,21 +33,15 @@
       { key: 'settings', label: 'Settings', icon: 'fa-gear', href: '/settings' },
       { key: 'help', label: 'Help', icon: 'fa-circle-question', href: '/help' }
     ],
-    agent: [
-      { key: 'verify_plate', label: 'Verify plate', icon: 'fa-magnifying-glass', href: '/agent/verify' },
-      { key: 'new_fine', label: 'New fine', icon: 'fa-file-invoice', href: '/agent/fines/new' },
+    employee: [
+      { key: 'verify_plate', label: 'Verify plate', icon: 'fa-magnifying-glass', href: '/employee/verify' },
+      { key: 'new_fine', label: 'New fine', icon: 'fa-file-invoice', href: '/employee/fines/new' },
+      { key: 'register_users', label: 'Register users', icon: 'fa-user-plus', href: '/staff/register' },
       { key: 'inbox', label: 'Inbox', icon: 'fa-envelope', href: '/inbox' },
       { key: 'help', label: 'Help', icon: 'fa-circle-question', href: '/help' }
     ],
-    admin: [
-      { key: 'zones', label: 'Parking zones', icon: 'fa-table-cells-large', href: '/admin' },
-      { key: 'zone_rates', label: 'Zone rates', icon: 'fa-tags', href: '/admin/zones' },
-      { key: 'dashboard', label: 'Dashboard', icon: 'fa-chart-line', href: '/admin/dashboard' },
-      { key: 'users', label: 'Manage users', icon: 'fa-users', href: '/admin/users' },
-      { key: 'payments', label: 'Payment history', icon: 'fa-receipt', href: '/admin/payments' },
-      { key: 'help_reports', label: 'Help reports', icon: 'fa-headset', href: '/admin/help-reports' },
-      { key: 'settings', label: 'Settings', icon: 'fa-gear', href: '/admin/settings' }
-    ]
+    supervisor: managementMenu,
+    admin: managementMenu
   }
 
   const currentMenu = menuConfig[role] || menuConfig.driver

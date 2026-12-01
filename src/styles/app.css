@@ -34,6 +34,9 @@
 @source "../../public/js/HU-019.js";
 @source "../../public/js/HU-011.js";
 @source "../views/HU-012.pug";
+@source "../views/HU-012-account.pug";
+@source "../views/HU-020.pug";
+@source "../../public/js/HU-020.js";
 @source "../views/errors/*.pug";
 
 @theme {

@@ -16,7 +16,7 @@ describe('HU-017 Payments DB Integration Tests', () => {
   let driverUserId;
   let adminUserId;
   let ratePerHour;
-  const testPlate = 'ZZT99Z';
+  const testPlate = 'ZZT991'; // placa de carro (una letra al final se cobra como moto desde la migración 007)
 
   beforeAll(async () => {
     // 1. Obtener usuarios y validar existencia
@@ -34,17 +34,17 @@ describe('HU-017 Payments DB Integration Tests', () => {
     driverUserId = driver.id;
     adminUserId = admin.id;
 
-    // 2. Obtener tarifa por hora de la Zona A
-    const zones = await db.query(
-      "SELECT rate_per_hour FROM zones WHERE code = 'A' LIMIT 1",
+    // 2. Tarifa por hora del carro: desde la migración 007 el precio depende del tipo de vehículo
+    const rates = await db.query(
+      "SELECT rate_per_hour FROM vehicle_rates WHERE vehicle_type = 'Car' LIMIT 1",
       { type: QueryTypes.SELECT }
     );
 
-    if (!zones || zones.length === 0) {
-      throw new Error('Run seed.js first');
+    if (!rates || rates.length === 0) {
+      throw new Error('Run migration 007 first');
     }
 
-    ratePerHour = Number(zones[0].rate_per_hour);
+    ratePerHour = Number(rates[0].rate_per_hour);
 
     // 3. Limpieza previa
     await db.query("DELETE FROM parking_sessions WHERE plate = ?", { replacements: [testPlate] });

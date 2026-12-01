@@ -1,3 +1,4 @@
+import { ROLE_LABELS } from '../utils/roles.js';
 import { validationResult } from 'express-validator';
 import { Op, QueryTypes } from 'sequelize';
 import db from '../config/db.js';
@@ -52,8 +53,7 @@ async function getLinkedAccount(userId) {
     replacements: { id: userId }, type: QueryTypes.SELECT
   });
   if (!user) return null;
-  const roles = { driver: 'Driver', agent: 'Traffic agent', admin: 'Administrator' };
-  return roles[user.role] || 'User';
+  return ROLE_LABELS[user.role] || 'User';
 }
 
 const VALID_STATUSES = ['Pending', 'In_Review', 'Resolved', 'all'];

@@ -5,7 +5,8 @@ block styles
   link(rel="stylesheet", href="/css/HU-016.css")
 
 block content
-  .hu016#manageUsers(data-self-id=currentUser && currentUser.id)
+  - const perms = userPermissions || {}
+  .hu016#manageUsers(data-self-id=currentUser && currentUser.id, data-can-edit=String(Boolean(perms.edit)), data-can-delete=String(Boolean(perms.delete)), data-can-status=String(Boolean(perms.status)))
     div(class="flex flex-col gap-6")
       //- Filtros (los cuenta y aplica HU-016.js sobre los datos de la BD)
       div(class="flex items-center gap-3 flex-wrap")
@@ -15,7 +16,9 @@ block content
         div#roleFilters(class="flex items-center gap-2 flex-wrap", aria-label="Filter by role")
           button(type="button", data-role="all", class="chip active") All roles
           button(type="button", data-role="Client", class="chip") Client
-          button(type="button", data-role="Traffic Agent", class="chip") Agent
+          button(type="button", data-role="Temporary", class="chip") Temporary
+          button(type="button", data-role="Employee", class="chip") Employee
+          button(type="button", data-role="Supervisor", class="chip") Supervisor
           button(type="button", data-role="Admin", class="chip") Admin
         span(class="hidden lg:block w-px h-6 bg-line")
         div#statusFilters(class="flex items-center gap-2 flex-wrap", aria-label="Filter by status")
@@ -24,6 +27,11 @@ block content
           button(type="button", data-status="Suspended", class="chip") Inactive
         span#resultCount(class="text-xs text-muted lg:ml-auto") Loading users…
 
+      if !perms.edit
+        //- Supervisor: solo consulta y activa / suspende conductores y empleados
+        div(class="card p-4 flex items-start gap-3 text-sm text-muted")
+          i(class="fas fa-circle-info text-primary mt-0.5")
+          span As a supervisor you can view users and activate or suspend drivers and employees. Only the super admin can edit or delete accounts.
       .card(class="p-0 overflow-hidden")
         .table-responsive
           table.table
@@ -59,7 +67,7 @@ block content
                     input#editName(name="name" required maxlength="100")
                   label.form-field
                     span Email
-                    input#editEmail(name="email" type="email" required maxlength="150")
+                    input#editEmail(name="email" type="email" readonly aria-readonly="true" title="Only the user can change their email" style="background:#F1F5FA;color:#5B6B82;cursor:not-allowed")
                   label.form-field
                     span Phone number
                     input#editPhone(name="phone" type="tel" maxlength="30")
@@ -67,18 +75,18 @@ block content
                     span Role
                     select#editRole(name="role" required)
                       option(value="") Select a role
-                      option(value="Admin") Administrator
+                      option(value="Admin") Super admin
+                      option(value="Supervisor") Supervisor
+                      option(value="Employee") Employee
                       option(value="Client") Client
-                      option(value="Traffic Agent") Traffic Agent
                   label.form-field
                     span Status
                     select#editStatus(name="status" required)
                       option(value="Active") Active
                       option(value="Suspended") Suspended
-                  label.form-field
-                    span Password (optional)
-                    input#editPassword(name="password" type="password" autocomplete="new-password" placeholder="Leave blank to keep current password")
-                p.form-hint Leave the password blank to keep the current one. A new password needs 8+ characters, one uppercase letter and one number.
+                p.form-hint
+                  i(class="fas fa-lock mr-1")
+                  | For security, the password and the email can only be changed by the user from their own account (Settings or "Forgot your password").
 
               section.form-section
                 .section-title-row

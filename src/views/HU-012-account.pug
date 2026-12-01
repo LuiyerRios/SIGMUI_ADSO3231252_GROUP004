@@ -1,0 +1,129 @@
+//- HU-012 · Verificar la cuenta por correo, SMS o WhatsApp (migración 008)
+//- Se llega aquí directo después de registrarse o al intentar entrar sin verificar.
+//- Estados: choose (elegir canal) · sent (escribir el código) · verified
+doctype html
+html(lang="en")
+  head
+    meta(charset="UTF-8")
+    meta(name="viewport", content="width=device-width, initial-scale=1.0")
+    title= title || "Verify your account | SIGMUI"
+    link(rel="stylesheet", href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap")
+    link(rel="stylesheet", href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css")
+    link(rel="stylesheet", href="/css/app.css")
+  body(class="min-h-screen flex flex-col justify-between items-center relative bg-linear-to-br from-slate-800 to-slate-900")
+
+    main(class="grow flex items-center justify-center w-full px-4 py-8")
+      div(class="w-full max-w-[460px] bg-white rounded-2xl overflow-hidden shadow-2xl")
+
+        header(class="bg-[#2565AE] text-center py-5")
+          h1(class="text-3xl font-bold tracking-tight text-white")
+            span(class="text-[#64b5f6]") tech
+            | #{' '}parking
+
+        div(class="p-7 flex flex-col gap-5")
+
+          if state === 'verified'
+            div(class="flex flex-col items-center gap-4 text-center")
+              div(class="w-16 h-16 rounded-full bg-emerald-500/15 text-emerald-600 flex items-center justify-center text-3xl font-bold") ✓
+              h2(class="text-xl font-bold text-slate-900") Your account is verified
+              p(class="text-slate-600") You can now sign in and start parking.
+              a(href="/login", class="w-full bg-[#2565AE] hover:opacity-90 text-white font-semibold py-3 rounded-full text-center block shadow-md") Sign in
+
+          else
+            div(class="text-center")
+              h2(class="text-xl font-bold text-slate-900") Verify your account
+              p(class="mt-1 text-sm text-slate-600")
+                | Hi #{name}, one last step.#{' '}
+                if state === 'sent'
+                  | Enter the 6-digit code we sent you.
+                else
+                  | Choose where we should send your verification link.
+
+            if error
+              div(role="alert", class="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm font-medium text-red-700")= error
+
+            if state === 'sent'
+              //- Paso 2: el código llegó por el canal elegido
+              div(class="rounded-xl bg-slate-50 border border-slate-200 p-4 flex items-start gap-3")
+                - const sentIcon = channel === 'whatsapp' ? 'fa-brands fa-whatsapp text-emerald-600' : channel === 'sms' ? 'fa-solid fa-comment-sms text-sky-600' : 'fa-solid fa-envelope text-[#2565AE]'
+                i(class=`${sentIcon} text-2xl mt-0.5`)
+                div(class="text-sm text-slate-700")
+                  if codeOnly
+                    //- Twilio Verify (SMS): solo llega el código de Twilio, válido 10 minutos
+                    p We sent a verification code by #[strong= channelLabels[channel]] to #[strong= destination].
+                    p(class="mt-1 text-slate-500") Type it here. It expires in 10 minutes.
+                  else
+                    p We sent a link and a code by #[strong= channelLabels[channel]] to #[strong= destination].
+                    p(class="mt-1 text-slate-500") You can open the link or type the code here. Both expire in 24 hours.
+
+              if simulated && demo
+                //- Modo simulado (sin Twilio): solo se muestra fuera de producción para poder probar
+                div(class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900")
+                  p(class="font-semibold")
+                    i(class="fa-solid fa-flask mr-1")
+                    | Demo mode: #{channelLabels[channel]} is not connected
+                  p(class="mt-1") Add the Twilio keys to the .env file to send real messages. For now, use this code:
+                  p(class="mt-2 text-2xl font-bold tracking-[6px] text-slate-900")= demo.code
+                  a(href=demo.link, class="mt-1 inline-block font-semibold text-[#2565AE] underline break-all") Or open the verification link
+
+              form(action="/verify-account/code", method="POST", class="flex flex-col gap-3", autocomplete="off")
+                label(for="code", class="text-xs font-bold text-slate-900 uppercase tracking-wider") Verification code
+                input(id="code", name="code", inputmode="numeric", pattern="[0-9]{6}", maxlength="6", required, autofocus, placeholder="000000",
+                  class="w-full px-4 py-3 bg-slate-100 text-slate-900 text-center text-2xl tracking-[8px] font-bold rounded-lg outline-hidden border border-slate-200 focus:ring-2 focus:ring-[#2565AE]")
+                button(type="submit", class="w-full bg-[#2565AE] hover:opacity-90 text-white font-semibold py-3 rounded-full shadow-md cursor-pointer") Verify account
+
+              div(class="flex items-center justify-between text-sm")
+                a(href="/verify-account/change", class="font-semibold text-[#2565AE] hover:underline") Use another option
+                form(action="/verify-account/send", method="POST")
+                  input(type="hidden", name="channel", value=channel)
+                  input(type="hidden", name="phone", value=phone)
+                  button(type="submit", class="font-semibold text-[#2565AE] hover:underline cursor-pointer") Send again
+
+            else
+              //- Paso 1: el usuario elige el canal
+              form(action="/verify-account/send", method="POST", class="flex flex-col gap-4", id="channelForm")
+                fieldset(class="flex flex-col gap-2")
+                  legend(class="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2") Send my verification by
+                  -
+                    const options = [
+                      { value: 'email', icon: 'fa-solid fa-envelope', iconClass: 'text-[#2565AE]', title: 'Email', text: hasEmail ? maskedEmail : 'No email on this account', disabled: !hasEmail },
+                      { value: 'whatsapp', icon: 'fa-brands fa-whatsapp', iconClass: 'text-emerald-600', title: 'WhatsApp', text: 'To your mobile number' },
+                      { value: 'sms', icon: 'fa-solid fa-comment-sms', iconClass: 'text-sky-600', title: 'SMS (text message)', text: 'To your mobile number' }
+                    ]
+                  each opt in options
+                    label(class=`flex items-center gap-3 rounded-xl border border-slate-200 p-3 cursor-pointer has-[:checked]:border-[#2565AE] has-[:checked]:bg-blue-50 ${opt.disabled ? 'opacity-50 cursor-not-allowed' : ''}`)
+                      input(type="radio", name="channel", value=opt.value, checked=(channel === opt.value), disabled=opt.disabled, class="size-4 accent-[#2565AE]")
+                      i(class=`${opt.icon} ${opt.iconClass} text-xl w-6 text-center`)
+                      span(class="flex flex-col")
+                        span(class="font-semibold text-slate-900")= opt.title
+                        span(class="text-xs text-slate-500")= opt.text
+
+                div(id="phoneField", class="flex flex-col gap-1")
+                  label(for="phone", class="text-xs font-bold text-slate-900 uppercase tracking-wider") Mobile number
+                  input(id="phone", name="phone", type="tel", value=phone, placeholder="300 123 4567", autocomplete="tel",
+                    class="w-full px-4 py-3 bg-slate-100 text-slate-900 rounded-lg outline-hidden border border-slate-200 focus:ring-2 focus:ring-[#2565AE]")
+                  span(class="text-xs text-slate-500") Colombian numbers are sent with +57.
+
+                button(type="submit", class="w-full bg-[#2565AE] hover:opacity-90 text-white font-semibold py-3 rounded-full shadow-md cursor-pointer") Send verification
+
+            a(href="/login", class="text-center text-sm text-slate-500 hover:underline") Back to sign in
+
+    footer(class="pb-6 text-center text-white font-medium text-lg drop-shadow-md")
+      p CopyRight©Team_004
+
+    script.
+      // Muestra el campo del celular solo para SMS y WhatsApp
+      (function () {
+        var form = document.getElementById('channelForm');
+        if (!form) return;
+        var field = document.getElementById('phoneField');
+        var phone = document.getElementById('phone');
+        function sync() {
+          var checked = form.querySelector('input[name="channel"]:checked');
+          var needsPhone = checked && checked.value !== 'email';
+          field.hidden = !needsPhone;
+          phone.required = Boolean(needsPhone);
+        }
+        form.addEventListener('change', sync);
+        sync();
+      })();

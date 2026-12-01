@@ -1,8 +1,7 @@
 // public/js/HU-000.js
 // HU-000 · Home de Tech Parking.
-// Todo lo de esta página es una DEMO interactiva: no llama a la API ni a rutas
-// de otras HU. Solo los enlaces de cuenta (Sign in, Get started, Create account,
-// I already have one) salen hacia /login y /signup.
+// El mapa es real (OpenStreetMap) con parqueaderos ficticios y espacios libres reales
+// (/api/public/zones). El simulador y el resto de la página siguen siendo una demo.
 
 (() => {
   const RATE_PER_HOUR = Number(document.body.dataset.rate) || 2000;
@@ -62,63 +61,172 @@
     sections.forEach((s) => spy.observe(s));
   }
 
-  // ---------- Mapa en vivo ----------
-  const zones = {
-    A: { name: 'Zone A · Downtown', free: 14, walk: '2 min', badge: 'Plenty of space', badgeClass: 'bg-[#dcfce7] text-[#166534]', tip: 'Best pick right now: closest to your destination with room to spare.', action: 'Navigate & park here', canPark: true },
-    B: { name: 'Zone B · City Hall', free: 3, walk: '4 min', badge: 'Filling up', badgeClass: 'bg-[#ffedd5] text-[#9a3412]', tip: 'Only a few spaces left. Go now or pick Zone A for more room.', action: 'Navigate & park here', canPark: true },
-    C: { name: 'Zone C · Main Square', free: 0, walk: '1 min', badge: 'Full', badgeClass: 'bg-[#fee2e2] text-[#991b1b]', tip: "No free spaces right now. We'll let you know when one opens up.", action: 'Notify me when free', canPark: false }
-  };
-  const badgeClasses = Object.values(zones).flatMap((z) => z.badgeClass.split(' '));
+  // ---------- Mapa real (OpenStreetMap + Leaflet) ----------
+  // Parqueaderos ficticios de Pereira y Dosquebradas; los espacios libres son los reales de cada zona.
+  // Al elegir uno y el tiempo, "Park here" lleva al registro (/signup?zone=A&hours=2) y, después de
+  // verificar la cuenta e iniciar sesión, se abre "Start parking" con esa zona y ese tiempo.
   const panel = $('#zonePanel');
-  const markers = $$('[data-zone]');
-  let selectedZone = 'A';
+  const mapEl = $('#landingMap');
+  const parkButton = $('#navigateButton');
+  const signInLink = $('#parkSignIn');
+  const badgeStyles = {
+    plenty: { text: 'Plenty of space', cls: 'bg-[#dcfce7] text-[#166534]', dot: 'bg-[#16a34a]' },
+    few: { text: 'Filling up', cls: 'bg-[#ffedd5] text-[#9a3412]', dot: 'bg-[#ea580c]' },
+    full: { text: 'Full', cls: 'bg-[#fee2e2] text-[#991b1b]', dot: 'bg-[#b91c1c]' },
+    closed: { text: 'Closed now', cls: 'bg-[#e5e7eb] text-[#374151]', dot: 'bg-[#6b7280]' }
+  };
+  const allBadgeClasses = Object.values(badgeStyles).flatMap((b) => b.cls.split(' '));
+  const statusOf = (lot) => (!lot.isOpen ? 'closed' : lot.free === 0 ? 'full' : lot.free <= 5 ? 'few' : 'plenty');
+  let lots = [];
+  let markersByZone = {};
+  let selected = null;
+  let hours = 1;
+  let map = null;
 
-  const selectZone = (code) => {
-    const zone = zones[code];
-    if (!zone || !panel) return;
-    selectedZone = code;
+  const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-    markers.forEach((m) => {
-      const on = m.dataset.zone === code;
-      m.setAttribute('aria-pressed', String(on));
-      $('[data-dot]', m).classList.toggle('tp-pulse', on);
-      m.classList.toggle('z-[1]', !on);
-      m.classList.toggle('z-[3]', on);
+  // Marcador compacto (P + espacios libres); el seleccionado se pinta oscuro y su nombre sale en el panel
+  const markerIcon = (lot, active) => window.L.divIcon({
+    className: '',
+    // Tamaño fijo: la caja clicable coincide con lo que se ve (no tapa a los marcadores vecinos)
+    iconSize: [92, 50],
+    iconAnchor: [46, 50],
+    html: `<div class="flex size-full flex-col items-center justify-end gap-1 cursor-pointer">
+      <span class="flex items-center gap-1.5 whitespace-nowrap rounded-[10px] px-2 py-1 text-xs font-semibold shadow-md ${active ? 'bg-tp-navy text-white' : 'bg-white text-tp-navy'}">
+        <span class="grid size-5 place-items-center rounded-md text-[11px] font-bold text-white ${badgeStyles[statusOf(lot)].dot}">P</span>${lot.isOpen ? `${lot.free} free` : 'closed'}</span>
+      <span class="size-4 rounded-full border-[3px] border-white shadow ${badgeStyles[statusOf(lot)].dot} ${active ? 'tp-pulse' : ''}"></span>
+    </div>`
+  });
+
+  const estimate = (lot) => {
+    if (!lot) return '–';
+    const total = hours === 24 ? lot.ratePerDay : lot.ratePerHour * hours;
+    return `${formatCop(total)} COP`;
+  };
+
+  const updateParkLinks = () => {
+    if (!parkButton || !selected) return;
+    const query = `?zone=${selected.zone}&hours=${hours}`;
+    const blocked = !selected.isOpen || selected.free === 0;
+    parkButton.href = `/signup${query}`;
+    if (blocked) parkButton.setAttribute('aria-disabled', 'true');
+    else parkButton.removeAttribute('aria-disabled');
+    if (signInLink) signInLink.href = `/login${query}`;
+    $('[data-navigate-label]', panel).textContent = blocked
+      ? (selected.isOpen ? 'No free spaces right now' : 'Closed right now')
+      : `Park here · ${hours === 24 ? '1 day' : `${hours} h`}`;
+    $('[data-zone-estimate]', panel).textContent = estimate(selected);
+  };
+
+  const selectLot = (zone, { fly = false } = {}) => {
+    const lot = lots.find((l) => l.zone === zone);
+    if (!lot || !panel) return;
+    selected = lot;
+    Object.entries(markersByZone).forEach(([code, marker]) => {
+      const item = lots.find((l) => l.zone === code);
+      marker.setIcon(markerIcon(item, code === zone));
+      marker.setZIndexOffset(code === zone ? 1000 : 0);
     });
+    if (fly && map) map.flyTo([lot.lat, lot.lng], 16, { duration: 0.6 });
 
     panel.classList.add('opacity-60');
     setTimeout(() => panel.classList.remove('opacity-60'), 150);
-
-    $('[data-zone-name]', panel).textContent = zone.name;
-    $('[data-zone-free]', panel).textContent = zone.free;
-    $('[data-zone-walk]', panel).textContent = zone.walk;
-    $('[data-zone-tip]', panel).textContent = zone.tip;
-    $('[data-navigate-label]', panel).textContent = zone.action;
-
+    $('[data-zone-code]', panel).textContent = ` · ZONE ${lot.zone}`;
+    $('[data-zone-name]', panel).textContent = lot.name;
+    $('[data-zone-address]', panel).textContent = `${lot.address} · ${lot.city}`;
+    $('[data-zone-free]', panel).textContent = lot.isOpen ? lot.free : 0;
+    $('[data-zone-class]', panel).textContent = lot.classLabel;
+    $('[data-zone-rate]', panel).textContent = `${formatCop(lot.ratePerHour)} / h`;
+    $('[data-zone-hours]', panel).textContent = lot.scheduleText;
+    const status = statusOf(lot);
     const badge = $('[data-zone-badge]', panel);
-    badge.classList.remove(...badgeClasses);
-    badge.classList.add(...zone.badgeClass.split(' '));
-    badge.textContent = zone.badge;
+    badge.classList.remove(...allBadgeClasses);
+    badge.classList.add(...badgeStyles[status].cls.split(' '));
+    badge.textContent = badgeStyles[status].text;
+    $('[data-zone-tip]', panel).textContent = {
+      plenty: 'Good pick: plenty of room right now. Choose your time and park.',
+      few: 'Only a few spaces left. Go now or pick another parking lot.',
+      full: 'No free spaces right now. Try a nearby parking lot.',
+      closed: `This parking lot is closed now. Service hours: ${lot.scheduleText}.`
+    }[status];
+    updateParkLinks();
   };
 
-  if (panel) panel.classList.add('transition-opacity', 'duration-150');
-  markers.forEach((m) => m.addEventListener('click', () => selectZone(m.dataset.zone)));
+  // Tiempo elegido
+  $('#durationChips')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-hours]');
+    if (!chip) return;
+    hours = Number(chip.dataset.hours);
+    $$('[data-hours]').forEach((c) => {
+      const on = c === chip;
+      c.setAttribute('aria-checked', String(on));
+      c.classList.toggle('border-tp-blue', on);
+      c.classList.toggle('bg-tp-pale', on);
+      c.classList.toggle('text-tp-blue', on);
+      c.classList.toggle('border-tp-line', !on);
+      c.classList.toggle('bg-white', !on);
+      c.classList.toggle('text-tp-navy', !on);
+    });
+    updateParkLinks();
+  });
 
+  // Buscador: por nombre, dirección o ciudad; si no hay coincidencia, el que tenga más espacios
   $('#searchForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const destination = $('#destination').value.trim();
-    // Demo: siempre recomienda la zona con más espacios libres.
-    const best = Object.entries(zones).sort((a, b) => b[1].free - a[1].free)[0][0];
-    selectZone(best);
-    showToast(destination ? `Demo: best zone near "${destination}" is ${zones[best].name}.` : `Demo: ${zones[best].name} has the most free spaces.`);
+    if (!lots.length) return;
+    const text = $('#destination').value.trim().toLowerCase();
+    const normalize = (v) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const match = text && lots.find((l) => normalize(`${l.name} ${l.address} ${l.city}`).includes(normalize(text)));
+    const best = match || [...lots].filter((l) => l.isOpen).sort((a, b) => b.free - a.free)[0] || lots[0];
+    selectLot(best.zone, { fly: true });
+    showToast(match ? `${best.name}: ${best.free} free spaces.` : `No parking lot found for "${text}". ${best.name} has the most free spaces.`);
   });
 
-  $('#navigateButton')?.addEventListener('click', () => {
-    const zone = zones[selectedZone];
-    showToast(zone.canPark
-      ? `Demo mode: create an account to park in ${zone.name}.`
-      : `Demo mode: we'd notify you when ${zone.name} has room.`);
-  });
+  async function loadLots() {
+    try {
+      const response = await fetch('/api/public/zones', { headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error();
+      lots = (await response.json()).lots || [];
+    } catch {
+      $('[data-zone-name]', panel).textContent = 'Live availability unavailable';
+      $('[data-zone-tip]', panel).textContent = 'We could not load the parking lots. Please try again in a moment.';
+      parkButton?.setAttribute('aria-disabled', 'true');
+      return;
+    }
+    if (!lots.length) return;
+
+    // Cuadro que cubre Pereira y Dosquebradas
+    const bounds = window.L.latLngBounds(lots.map((l) => [l.lat, l.lng]));
+    lots.forEach((lot) => {
+      const marker = window.L.marker([lot.lat, lot.lng], { icon: markerIcon(lot, false), keyboard: true, title: lot.name })
+        .addTo(map)
+        .on('click', () => selectLot(lot.zone));
+      markersByZone[lot.zone] = marker;
+    });
+    // En pantallas angostas se centra en el centro de Pereira para que los marcadores no se tapen;
+    // Dosquebradas queda a un desplazamiento (o con el buscador)
+    if (mapEl.clientWidth < 640) map.setView([4.8112, -75.6935], 15);
+    else map.fitBounds(bounds, { padding: [70, 40] });
+    const firstOpen = lots.find((l) => l.isOpen && l.free > 0) || lots[0];
+    selectLot(firstOpen.zone);
+  }
+
+  function initMap() {
+    if (!mapEl || !window.L) {
+      if (panel) $('[data-zone-tip]', panel).textContent = 'The map could not be loaded. Check your internet connection.';
+      return;
+    }
+    map = window.L.map(mapEl, { scrollWheelZoom: false, zoomControl: true }).setView([4.8143, -75.6946], 14);
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+    map.zoomControl.setPosition('bottomright');
+    loadLots();
+  }
+  // Leaflet se carga con defer antes que este archivo
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initMap);
+  else initMap();
 
   // ---------- Carrusel del día (móvil) ----------
   const carousel = $('#dayCarousel');

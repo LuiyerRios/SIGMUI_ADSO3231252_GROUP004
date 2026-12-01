@@ -1,31 +1,43 @@
-import { validateUserUpdate, validateVehicleInput, checkAdminSafety } from '../utils/userAdminRules.js';
+import { validateUserUpdate, validateVehicleInput, checkAdminSafety, SENSITIVE_DATA_ERROR } from '../utils/userAdminRules.js';
 
 describe('HU-016 Manage Users Rules Unit Tests', () => {
   const validUser = { name: 'Laura Gomez', email: 'Laura@Mail.com', phone: '+57 300 111 2233', role: 'Client', status: 'Active', password: '' };
 
-  describe('validateUserUpdate', () => {
-    test('maps the UI role and status to the database values', () => {
+  describe('validateUserUpdate (migración 008: el admin solo cambia datos básicos)', () => {
+    const current = { email: 'laura@mail.com', identityDocument: '1088000111' };
+
+    test('maps the UI role and status to the database values (Employee and Supervisor)', () => {
       // Arrange & Act
-      const result = validateUserUpdate({ ...validUser, role: 'Traffic Agent', status: 'Suspended' });
+      const employee = validateUserUpdate({ ...validUser, role: 'Employee', status: 'Suspended' }, current);
+      const supervisor = validateUserUpdate({ ...validUser, role: 'Supervisor' }, current);
 
       // Assert
-      expect(result.value).toMatchObject({ fullName: 'Laura Gomez', email: 'laura@mail.com', role: 'agent', status: 'suspended', password: null });
+      expect(employee.value).toEqual({ fullName: 'Laura Gomez', phone: '+57 300 111 2233', role: 'employee', status: 'suspended' });
+      expect(supervisor.value.role).toBe('supervisor');
     });
 
-    test('rejects invalid data with a clear message', () => {
+    test('rejects invalid basic data with a clear message', () => {
       // Arrange & Act & Assert
-      expect(validateUserUpdate({ ...validUser, name: 'Al' }).error).toMatch(/full name/);
-      expect(validateUserUpdate({ ...validUser, email: 'nope' }).error).toMatch(/email/);
-      expect(validateUserUpdate({ ...validUser, role: 'Root' }).error).toMatch(/role/);
-      expect(validateUserUpdate({ ...validUser, password: 'weak' }).error).toMatch(/password/);
+      expect(validateUserUpdate({ ...validUser, name: 'Al' }, current).error).toMatch(/full name/);
+      expect(validateUserUpdate({ ...validUser, phone: 'abc' }, current).error).toMatch(/phone/);
+      expect(validateUserUpdate({ ...validUser, role: 'Traffic Agent' }, current).error).toMatch(/role/);
+      expect(validateUserUpdate({ ...validUser, status: 'Deleted' }, current).error).toMatch(/status/);
     });
 
-    test('accepts a strong new password', () => {
+    test('the admin cannot change the password of another user', () => {
       // Arrange & Act
-      const result = validateUserUpdate({ ...validUser, password: 'NewPass123' });
+      const result = validateUserUpdate({ ...validUser, password: 'NewPass123' }, current);
 
       // Assert
-      expect(result.value.password).toBe('NewPass123');
+      expect(result.error).toBe(SENSITIVE_DATA_ERROR);
+    });
+
+    test('the admin cannot change the email or the identity document (sensitive data)', () => {
+      // Arrange & Act & Assert
+      expect(validateUserUpdate({ ...validUser, email: 'other@mail.com' }, current).error).toBe(SENSITIVE_DATA_ERROR);
+      expect(validateUserUpdate({ ...validUser, document: '999' }, current).error).toBe(SENSITIVE_DATA_ERROR);
+      // El mismo correo (aunque cambie mayúsculas) no cuenta como cambio
+      expect(validateUserUpdate({ ...validUser, email: 'LAURA@mail.com' }, current).value).toBeDefined();
     });
   });
 

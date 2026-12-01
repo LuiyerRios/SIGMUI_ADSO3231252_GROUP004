@@ -8,9 +8,10 @@ import db from './config/db.js';
 import { exposeUser, requireRole } from './middlewares/auth.js';
 import { exposeUnreadCount } from './middlewares/notifications.js';
 import { createParkingAlerts } from './services/notificationService.js';
+import { expireTemporaryUsers } from './services/staffRegistrationService.js';
 import authRoutes from './routes/authRoutes.js';
 import driverRoutes from './routes/driverRoutes.js';
-import agentRoutes from './routes/agentRoutes.js';
+import employeeRoutes, { staffRouter } from './routes/employeeRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import helpRoutes from './routes/helpRoutes.js';
 import inboxRoutes from './routes/inboxRoutes.js';
@@ -49,8 +50,10 @@ app.use('/api/payments', paymentRoutes);               // HU-017 (Pagos simulado
 app.use('/api', apiRoutes);                            // APIs (protegidas adentro)
 app.use('/help', requireRole(), helpRoutes);           // HU-011
 app.use('/inbox', requireRole(), inboxRoutes);         // HU-015
-app.use('/agent', requireRole('agent'), agentRoutes);  // HU-006, HU-007
-app.use('/admin', requireRole('admin'), adminRoutes);  // HU-010, HU-008
+app.use('/employee', requireRole('employee'), employeeRoutes);  // HU-006, HU-007 (antes /agent)
+app.use('/agent', (req, res) => res.redirect(301, `/employee${req.url === '/' ? '' : req.url}`));
+app.use('/staff', requireRole('employee', 'supervisor', 'admin'), staffRouter); // HU-020
+app.use('/admin', requireRole('supervisor', 'admin'), adminRoutes);  // HU-010, HU-008 (permisos por ruta)
 app.use('/', driverRoutes);                            // HU-003, HU-004, HU-005, HU-014
 
 // 404
@@ -69,6 +72,7 @@ try {
       setInterval(async () => {
         try {
           await createParkingAlerts();
+          await expireTemporaryUsers(); // HU-020: usuarios temporales vencidos quedan inactivos
         } catch (err) {
           console.error('Background alert runner error:', err.message);
         }

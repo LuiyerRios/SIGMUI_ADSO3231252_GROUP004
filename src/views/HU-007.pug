@@ -16,7 +16,7 @@ block content
         //- Sin placa: el agente primero verifica una placa vencida
         .section
           label(for="plate") Plate of the expired vehicle
-          form(action="/agent/fines/new", method="GET")
+          form(action="/employee/fines/new", method="GET")
             input#plate(type="text", name="plate", maxlength="7", placeholder="ABC123", value=plate || '', autocomplete="off", required)
             button.button(type="submit", style="margin-top:12px") Load vehicle
           p.note Fines are only issued to vehicles whose parking session expired. You can also start from Verify plate.
@@ -34,7 +34,7 @@ block content
             else
               | ❔ STATUS: NOT REGISTERED
               small The plate #{info.plate} has no parking payments. A fine cannot be issued.
-        a.button(href=`/agent/verify?plate=${info.plate}`, style="display:block;text-decoration:none;text-align:center") Back to verify plate
+        a.button(href=`/employee/verify?plate=${info.plate}`, style="display:block;text-decoration:none;text-align:center") Back to verify plate
 
       else
         form#fineForm(data-plate=info.plate, novalidate)
@@ -77,10 +77,10 @@ block content
           button.button#issueBtn(type="submit") Generate Ticket # Auto
 
           .note
-            | ✅ The fine is saved in the system history with date, time, location and agent.
+            | ✅ The fine is saved in the system history with date, time, location and employee.
 
           div#afterFine(hidden, style="margin-top:12px")
-            a.button(href="/agent/verify", style="display:block;text-decoration:none;text-align:center") Verify another plate
+            a.button(href="/employee/verify", style="display:block;text-decoration:none;text-align:center") Verify another plate
 
 block scripts
   script(src="/js/HU-007.js")

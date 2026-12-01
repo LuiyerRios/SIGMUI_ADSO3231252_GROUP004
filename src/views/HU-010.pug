@@ -67,27 +67,29 @@ block content
             p.card-subtitle Click a space to see details or change its status
 
           //- Formulario Inline de Redimensionamiento
-          form#resizeMapForm(class="flex items-center gap-3 flex-wrap")
-            div(class="flex items-center gap-1.5")
-              label.text-xs.text-muted(for="inputSpacesPerZone") Spaces/zone
-              input(id="inputSpacesPerZone", class="input w-16 py-1 px-2 text-xs",
-                type="number", 
-                min="4", 
-                max="50", 
-                value=config ? config.spacesPerZone : 32
-              )
+          //- Migración 008: solo el super admin redimensiona el mapa (el supervisor solo cambia estados)
+          if can('parking.configure')
+            form#resizeMapForm(class="flex items-center gap-3 flex-wrap")
+              div(class="flex items-center gap-1.5")
+                label.text-xs.text-muted(for="inputSpacesPerZone") Spaces/zone
+                input(id="inputSpacesPerZone", class="input w-16 py-1 px-2 text-xs",
+                  type="number", 
+                  min="4", 
+                  max="50", 
+                  value=config ? config.spacesPerZone : 32
+                )
 
-            div(class="flex items-center gap-1.5")
-              label.text-xs.text-muted(for="selectZonesRange") Zones
-              select.select.w-28.py-1.px-2.text-xs#selectZonesRange
-                - const currentZonesStr = config && config.zones ? config.zones.join(',') : 'A,B,C,D'
-                option(value="A,B", selected=currentZonesStr === 'A,B') 2 (A–B)
-                option(value="A,B,C,D", selected=currentZonesStr === 'A,B,C,D') 4 (A–D)
-                option(value="A,B,C,D,E,F", selected=currentZonesStr === 'A,B,C,D,E,F') 6 (A–F)
+              div(class="flex items-center gap-1.5")
+                label.text-xs.text-muted(for="selectZonesRange") Zones
+                select.select.w-28.py-1.px-2.text-xs#selectZonesRange
+                  - const currentZonesStr = config && config.zones ? config.zones.join(',') : 'A,B,C,D'
+                  option(value="A,B", selected=currentZonesStr === 'A,B') 2 (A–B)
+                  option(value="A,B,C,D", selected=currentZonesStr === 'A,B,C,D') 4 (A–D)
+                  option(value="A,B,C,D,E,F", selected=currentZonesStr === 'A,B,C,D,E,F') 6 (A–F)
 
-            button(type="button", id="triggerResizeBtn", class="btn btn-secondary py-1.5 px-3 text-xs")
-              i.fas.fa-expand.text-xs
-              span Resize map
+              button(type="button", id="triggerResizeBtn", class="btn btn-secondary py-1.5 px-3 text-xs")
+                i.fas.fa-expand.text-xs
+                span Resize map
 
         //- Chips de Zonas
         .flex.items-center.gap-2.flex-wrap.mb-6#adminZoneChips
