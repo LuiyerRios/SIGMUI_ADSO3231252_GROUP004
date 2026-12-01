@@ -6,6 +6,7 @@ import { classifyPlate, formatDuration, formatTime, formatDate, generateFineNumb
 // Última sesión pagada de la placa (la de fin más reciente)
 const LAST_SESSION_SQL = `
   SELECT ps.id, ps.plate, ps.zone, ps.space_id, ps.start_time, ps.end_time, ps.status, ps.receipt_number,
+         ps.released_at, ps.removal_required_at,
          f.fine_number, f.issued_at
     FROM parking_sessions ps
     LEFT JOIN fines f ON f.session_id = ps.id
@@ -35,6 +36,9 @@ export async function getPlateStatus(plate, now = new Date()) {
     remaining: status === 'active' ? formatDuration(end - now) : null,
     expiredAgo: status === 'expired' ? formatDuration(now - end) : null,
     expiredAt: formatTime(end),
+    // HU-023: el vehículo sigue en el espacio hasta que el empleado lo libera
+    occupying: !session.released_at,
+    removalRequired: Boolean(session.removal_required_at),
     fine: session.fine_number
       ? { number: session.fine_number, issuedAt: `${formatDate(session.issued_at)} ${formatTime(session.issued_at)}` }
       : null

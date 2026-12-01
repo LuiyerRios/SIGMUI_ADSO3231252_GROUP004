@@ -25,6 +25,7 @@ export const HOME_BY_ROLE = {
 export const PERMISSIONS = {
   'plates.verify': ['employee'],                       // HU-006
   'fines.issue': ['employee'],                         // HU-007
+  'spaces.release': ['employee', 'supervisor', 'admin'], // HU-023: solo cuando el tiempo pagado ya pasó
   'users.register': ['employee', 'supervisor', 'admin'], // HU-020: registro presencial y temporales
   'parking.view': ['supervisor', 'admin'],             // HU-010: ver ocupación
   'parking.status': ['supervisor', 'admin'],           // HU-010: cambiar el estado de un espacio

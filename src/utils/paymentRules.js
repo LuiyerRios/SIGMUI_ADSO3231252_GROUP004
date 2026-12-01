@@ -95,9 +95,16 @@ export function validateExtensionPayment(body = {}) {
   };
 }
 
+// 12 horas cuestan el 75 % de las 24 horas, para todos los tipos de vehículo
+// (por horas daría más que el día: carro 12 × 2.400 = 28.800 > 24.000)
+export const TWELVE_HOURS_FACTOR = 0.75;
+
 export function calculateAmount(rateType, quantity, { ratePerHour, ratePerDay }) {
   if (rateType === 'hour') {
-    return quantity * ratePerHour;
+    if (quantity === 12 && ratePerDay > 0) return Math.round((ratePerDay * TWELVE_HOURS_FACTOR) / 100) * 100;
+    // Por horas nunca se cobra más que un día completo
+    const byHours = quantity * ratePerHour;
+    return ratePerDay > 0 ? Math.min(byHours, ratePerDay) : byHours;
   }
   if (rateType === 'day') {
     return quantity * ratePerDay;

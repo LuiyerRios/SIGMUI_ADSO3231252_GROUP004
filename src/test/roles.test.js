@@ -42,6 +42,13 @@ describe('Migración 008 · Roles y permisos', () => {
     expect(canChangeStatusOf('employee', 'driver')).toBe(false);
   });
 
+  test('HU-023: employee, supervisor and admin can release spaces (only after the paid time ends)', () => {
+    expect(can('employee', 'spaces.release')).toBe(true);
+    expect(can('supervisor', 'spaces.release')).toBe(true);
+    expect(can('admin', 'spaces.release')).toBe(true);
+    expect(can('driver', 'spaces.release')).toBe(false);
+  });
+
   test('each role has a home page', () => {
     expect(HOME_BY_ROLE).toEqual({ driver: '/zones', employee: '/employee/verify', supervisor: '/admin', admin: '/admin' });
   });

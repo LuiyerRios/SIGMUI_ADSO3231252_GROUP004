@@ -102,7 +102,7 @@ block content
                 | Time
                 select.select(name="hours")
                   each h in durations
-                    option(value=h)= h === 24 ? '1 day' : `${h} h`
+                    option(value=h)= `${h} h`
               label(class="flex flex-col gap-1.5 text-sm font-semibold text-ink")
                 | Send receipt by
                 select.select(name="notify")

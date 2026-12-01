@@ -172,10 +172,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const plate = currentPlate();
 
     if (summaryStarts) summaryStarts.textContent = `Now · ${formatTime(now)}`;
-    if (summaryEnds) summaryEnds.textContent = isDay ? `Tomorrow · ${formatTime(end)}` : formatTime(end);
-    if (summaryDuration) summaryDuration.textContent = isDay ? `${state.quantity} day` : `${state.quantity} h`;
+    const nextDay = end.toDateString() !== now.toDateString();
+    if (summaryEnds) summaryEnds.textContent = nextDay ? `Tomorrow · ${formatTime(end)}` : formatTime(end);
+    if (summaryDuration) summaryDuration.textContent = isDay ? `${state.quantity * 24} h` : `${state.quantity} h`;
     if (summaryRate) summaryRate.textContent = state.zone ? `${formatCOP(rate)} / ${isDay ? 'day' : 'hour'}` : '—';
-    if (summaryTotal) summaryTotal.textContent = state.zone ? formatCOP(rate * state.quantity) : '—';
+    // Igual que el servidor (paymentRules.calculateAmount): 12 h = 75 % de 24 h; por horas nunca más que el día
+    const total = isDay ? rate * state.quantity
+      : state.quantity === 12 && typeRate.ratePerDay ? Math.round(typeRate.ratePerDay * 0.75 / 100) * 100
+        : Math.min(rate * state.quantity, typeRate.ratePerDay || Infinity);
+    if (summaryTotal) summaryTotal.textContent = state.zone ? formatCOP(total) : '—';
     if (summarySpaceCode) summarySpaceCode.textContent = state.spaceId || 'Auto';
     if (summaryZonePlate) {
       const where = state.spaceId ? 'Space you picked' : 'Assigned when you start';

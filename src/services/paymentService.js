@@ -140,6 +140,21 @@ export async function recordParkingPayment(userId, input) {
       throw new PaymentError('This vehicle already has an active parking session.', 409);
     }
 
+    // 3b. Migración 009: si su sesión anterior se venció y el empleado no ha confirmado la salida,
+    //     el vehículo sigue en ese espacio: no puede iniciar otro parqueo hasta que lo liberen
+    const [unreleased] = await db.query(
+      `SELECT space_id, zone FROM parking_sessions
+        WHERE plate = ? AND status = 'active' AND payment_status = 'paid' AND released_at IS NULL AND end_time <= NOW()
+        LIMIT 1`,
+      { replacements: [plate], type: QueryTypes.SELECT, transaction }
+    );
+    if (unreleased) {
+      throw new PaymentError(
+        `This vehicle is still in ${unreleased.space_id || `zone ${unreleased.zone}`} with expired time. A parking employee must confirm it left before a new parking can start.`,
+        409
+      );
+    }
+
     // 4. Id del vehículo si pertenece al mismo usuario (consultado en 1b)
     let vehicleId = ownVehicle ? ownVehicle.id : null;
     let vehicleSaved = false;

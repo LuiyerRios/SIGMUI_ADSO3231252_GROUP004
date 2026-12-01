@@ -118,7 +118,7 @@ function verificationEmailHtml(verificationUrl, code) {
         </p>
         <p>Or type this code on the verification page:</p>
         <p style="text-align: center; font-size: 28px; letter-spacing: 6px; font-weight: bold; color: #0f2a5c;">${code}</p>
-        <p>The link and the code expire in 24 hours.</p>
+        <p>The link and the code expire in 24 hours. If you do not verify your account in that time, your registration is deleted and you can sign up again.</p>
         <p style="color: #888; font-size: 12px;">If you did not create an account, you can ignore this email.</p>
       </div>
     </div>

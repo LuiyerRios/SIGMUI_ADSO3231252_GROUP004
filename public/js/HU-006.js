@@ -45,6 +45,30 @@ document.addEventListener('DOMContentLoaded', () => {
     return article;
   }
 
+  // HU-023: el empleado libera el espacio cuando confirma que el vehículo salió (solo con el tiempo vencido)
+  function releaseButton(data) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-check';
+    btn.style.marginTop = '12px';
+    btn.style.background = '#16A34A';
+    btn.textContent = `VEHICLE LEFT · RELEASE ${data.space}`;
+    btn.addEventListener('click', async () => {
+      if (!window.confirm(`Confirm that ${data.plate} left ${data.space}? The space will be free for other drivers.`)) return;
+      btn.disabled = true;
+      try {
+        const response = await fetch(`/api/employee/sessions/${data.sessionId}/release`, { method: 'POST' });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(body.error || 'The space could not be released. Please try again.');
+        btn.textContent = `✓ ${data.space} RELEASED`;
+      } catch (err) {
+        errorText.textContent = err.message;
+        btn.disabled = false;
+      }
+    });
+    return btn;
+  }
+
   function render(data) {
     result.replaceChildren();
     if (data.status === 'active') {
@@ -61,6 +85,12 @@ document.addEventListener('DOMContentLoaded', () => {
         `${data.date} · ${data.range}`,
         `Expired ${data.expiredAgo} ago`
       ], 'Expired'));
+      if (data.removalRequired) {
+        result.appendChild(card('error', 'fa-truck-pickup', 'REMOVE THE VEHICLE', [
+          'It stayed more than 24 h 15 min after the paid time ended.',
+          'Remove it from the parking lot, then release the space.'
+        ], 'Removal'));
+      }
       if (data.fine) {
         const note = card('neutral', 'fa-file-invoice', `FINE ${data.fine.number}`, [`Issued ${data.fine.issuedAt}`], null);
         result.appendChild(note);
@@ -74,6 +104,7 @@ document.addEventListener('DOMContentLoaded', () => {
         link.textContent = 'ISSUE DIGITAL FINE';
         result.appendChild(link);
       }
+      if (data.occupying) result.appendChild(releaseButton(data));
       return;
     }
     const subtitle = document.createElement('h3');

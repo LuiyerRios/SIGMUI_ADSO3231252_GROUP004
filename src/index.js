@@ -9,6 +9,9 @@ import { exposeUser, requireRole } from './middlewares/auth.js';
 import { exposeUnreadCount } from './middlewares/notifications.js';
 import { createParkingAlerts } from './services/notificationService.js';
 import { expireTemporaryUsers } from './services/staffRegistrationService.js';
+import { runAccountCleanup } from './services/accountCleanupService.js';
+import { processOverdueSessions } from './services/overdueService.js';
+import { CLEANUP_EVERY_MINUTES } from './utils/accountCleanupRules.js';
 import authRoutes from './routes/authRoutes.js';
 import driverRoutes from './routes/driverRoutes.js';
 import employeeRoutes, { staffRouter } from './routes/employeeRoutes.js';
@@ -73,10 +76,16 @@ try {
         try {
           await createParkingAlerts();
           await expireTemporaryUsers(); // HU-020: usuarios temporales vencidos quedan inactivos
+          await processOverdueSessions(); // HU-023: multa automática y retiro a las 24 h 15 min
         } catch (err) {
           console.error('Background alert runner error:', err.message);
         }
       }, 60000);
+
+      // Cuentas sin verificar (24 h) y enlaces/códigos viejos se borran solos
+      const cleanup = () => runAccountCleanup().catch((err) => console.error('Account cleanup error:', err.message));
+      cleanup();
+      setInterval(cleanup, CLEANUP_EVERY_MINUTES * 60 * 1000);
     }
   });
 } catch (error) {

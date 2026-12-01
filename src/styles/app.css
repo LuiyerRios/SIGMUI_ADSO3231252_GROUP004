@@ -37,6 +37,8 @@
 @source "../views/HU-012-account.pug";
 @source "../views/HU-020.pug";
 @source "../../public/js/HU-020.js";
+@source "../views/HU-023.pug";
+@source "../../public/js/HU-023.js";
 @source "../views/errors/*.pug";
 
 @theme {

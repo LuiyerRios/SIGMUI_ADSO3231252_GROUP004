@@ -14,7 +14,7 @@ export const PARKING_LOTS = {
 export const RATE_TYPE_BY_CLASS = { general: 'Car', motorcycle: 'Motorcycle', bicycle: 'Bicycle' };
 
 // Tiempos que se pueden elegir en el mapa (24 = 1 día); son los mismos de "Start parking"
-export const MAP_DURATIONS = [1, 2, 3, 4, 24];
+export const MAP_DURATIONS = [1, 2, 3, 4, 12, 24];
 
 // Une los datos ficticios con la ocupación real de cada zona
 export function buildPublicLots(zones = [], rates = {}) {

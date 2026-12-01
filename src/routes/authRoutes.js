@@ -27,7 +27,7 @@ router.get('/home', (req, res) => {
 function rememberParkingIntent(req, res, next) {
   const zone = String(req.query.zone || '').toUpperCase();
   const hours = Number.parseInt(req.query.hours, 10);
-  if (/^[A-F]$/.test(zone) && [1, 2, 3, 4, 24].includes(hours)) { // 24 = 1 día
+  if (/^[A-F]$/.test(zone) && [1, 2, 3, 4, 12, 24].includes(hours)) { // 24 = 1 día
     req.session.afterLogin = `/parking/start?zone=${zone}&hours=${hours}`;
   }
   next();
